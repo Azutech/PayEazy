@@ -12,7 +12,7 @@ import { UserServiceGrpc } from './interface/users.interface';
 
 @Injectable()
 export class UsersService implements OnModuleInit {
-  private userService: UserServiceGrpc;
+  private userService!: UserServiceGrpc;
 
   constructor(@Inject('USER_SERVICE') private readonly client: ClientGrpc) {}
 

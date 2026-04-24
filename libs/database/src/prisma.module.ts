@@ -4,7 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 
 @Global()
 @Module({
-  imports: [ConfigModule], // add this
+  imports: [ConfigModule],
   providers: [PrismaService],
   exports: [PrismaService],
 })

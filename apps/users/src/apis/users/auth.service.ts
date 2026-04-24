@@ -130,7 +130,7 @@ export class AuthService {
         },
         token: result.token.code,
       };
-    } catch (error) {
+    } catch (error: any) {
       if (error.code === 'P2002') {
         // Unique constraint violation (race condition)
         const target = error.meta?.target;
