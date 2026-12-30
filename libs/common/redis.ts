@@ -20,16 +20,15 @@ interface Packet {
 
 const connection = () => {
   const url = new URL(env('REDIS_URL'));
-  if (url.username && !url.password) {
-    throw new Error(
-      'REDIS_URL has a username but no password. With only a password, keep the colon: redis://:password@host:6379',
-    );
-  }
+  // As in redis-cli, a single value before the @ is the password.
+  const [username, password] = url.password
+    ? [url.username, url.password]
+    : ['', url.username];
   return {
     host: url.hostname,
     port: Number(url.port || 6379),
-    username: decodeURIComponent(url.username) || undefined,
-    password: decodeURIComponent(url.password) || undefined,
+    username: decodeURIComponent(username) || undefined,
+    password: decodeURIComponent(password) || undefined,
     db: Number(url.pathname.slice(1) || 0),
     ...(url.protocol === 'rediss:' && { tls: { servername: url.hostname } }),
     retryAttempts: Number.MAX_SAFE_INTEGER,
