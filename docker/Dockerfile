@@ -1,6 +1,6 @@
 # One image recipe for every service: docker build -f docker/Dockerfile --build-arg APP=users .
-FROM node:22-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+FROM node:22-alpine AS build
+RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
@@ -19,7 +19,7 @@ RUN cp -r node_modules/@wallet-bank /tmp/clients \
  && npm prune --omit=dev --ignore-scripts \
  && rm -rf node_modules/@wallet-bank && cp -r /tmp/clients node_modules/@wallet-bank
 
-FROM node:22-slim
+FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 ARG APP
