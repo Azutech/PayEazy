@@ -61,7 +61,7 @@ export class AuthService {
         return created;
       });
       this.outbox.wake();
-      await this.verification.sendCode(user);
+      this.verification.requestCode(user.id);
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -79,7 +79,9 @@ export class AuthService {
   /** Silent when there is nothing to send, so it cannot be used to find users. */
   async resendVerification(email: string): Promise<void> {
     const user = await this.findByEmail(email);
-    if (user && !user.emailVerifiedAt) await this.verification.sendCode(user);
+    if (user && !user.emailVerifiedAt) {
+      this.verification.requestCode(user.id);
+    }
   }
 
   async verify({ email, code }: VerificationRequest): Promise<void> {

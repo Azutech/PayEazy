@@ -1,8 +1,15 @@
 import { createHmac, randomInt, timingSafeEqual } from 'crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable } from '@nestjs/common';
+import type { Queue } from 'bullmq';
 import { env } from 'libs/common/env';
+import { enqueue } from 'libs/common/queue';
+import {
+  MAIL_QUEUE,
+  VERIFICATION_CODE,
+  type VerificationCodeJob,
+} from 'libs/contracts/notifications';
 import { PrismaService } from '../database/prisma.service';
-import { Mailer } from '../mail/mailer';
 
 const LIFETIME_MS = 15 * 60_000;
 const RESEND_AFTER_MS = 60_000;
@@ -10,45 +17,36 @@ const MAX_ATTEMPTS = 5;
 
 @Injectable()
 export class VerificationService {
-  private readonly logger = new Logger(VerificationService.name);
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly mailer: Mailer,
+    @InjectQueue(MAIL_QUEUE) private readonly mail: Queue,
   ) {}
 
-  /** Replaces any earlier code, unless one was sent in the last minute. */
-  async sendCode(user: { id: string; email: string }): Promise<void> {
-    const existing = await this.prisma.verificationCode.findUnique({
-      where: { userId: user.id },
-    });
-    if (
-      existing &&
-      Date.now() - existing.createdAt.getTime() < RESEND_AFTER_MS
-    ) {
-      return;
-    }
+  /** Emails a code, unless one was asked for in the last minute. */
+  requestCode(userId: string): void {
+    enqueue<VerificationCodeJob>(
+      this.mail,
+      VERIFICATION_CODE,
+      { userId },
+      { deduplication: { id: userId, ttl: RESEND_AFTER_MS } },
+    );
+  }
+
+  /** Makes a new code, which replaces any earlier one. */
+  async issueCode(userId: string): Promise<string> {
     const code = String(randomInt(100_000, 1_000_000));
     const data = {
-      codeHash: this.hash(user.id, code),
+      codeHash: this.hash(userId, code),
       attempts: 0,
       expiresAt: new Date(Date.now() + LIFETIME_MS),
       createdAt: new Date(),
     };
     await this.prisma.verificationCode.upsert({
-      where: { userId: user.id },
-      create: { userId: user.id, ...data },
+      where: { userId },
+      create: { userId, ...data },
       update: data,
     });
-    try {
-      await this.mailer.sendVerificationCode(user.email, code);
-    } catch (error) {
-      // The account exists either way. Clear the code so they can resend now.
-      this.logger.error(error);
-      await this.prisma.verificationCode.deleteMany({
-        where: { userId: user.id },
-      });
-    }
+    return code;
   }
 
   async consume(userId: string, code: string): Promise<boolean> {

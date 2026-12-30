@@ -21,5 +21,5 @@ Object.assign(process.env, {
   JWT_SECRET: 'e2e-jwt-secret-'.repeat(3),
   INTERNAL_SERVICE_TOKEN: 'e2e-internal-token-'.repeat(2),
   ALLOW_TEST_FUNDING: 'true',
-  SMTP_URL: '',
+  SMTP_HOST: '', // never the real mail server
 });

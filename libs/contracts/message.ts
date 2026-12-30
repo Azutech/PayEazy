@@ -6,7 +6,7 @@ import { z } from 'zod';
  * they use. Give each environment its own namespace, or one will answer
  * another's requests.
  */
-const NAMESPACE = process.env.REDIS_NAMESPACE || 'wallet-bank';
+export const NAMESPACE = process.env.REDIS_NAMESPACE || 'wallet-bank';
 
 /** A request sent over Redis: its channel, what it carries, what comes back. */
 export interface Message<Schema extends z.ZodType, Result> {

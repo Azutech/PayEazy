@@ -71,6 +71,8 @@ async function startRedis(): Promise<Stop | null> {
 async function main() {
   const stops: (Stop | null)[] = [];
   try {
+    // Installing any package deletes the generated database clients.
+    execSync('npm run -s db:generate', { stdio: 'ignore' });
     stops.push(await startPostgres());
     stops.push(await startRedis());
     if (process.argv.includes('--infra')) {

@@ -7,6 +7,7 @@ import { ClientsProvider } from './common/clients';
 import { RpcExceptionFilter } from './common/rpc-exception.filter';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GatewayHealthController } from './health/health.controller';
+import { NotificationsModule } from './notifications/notifications.module';
 import { TransfersModule } from './transfers/transfers.module';
 import { WalletsModule } from './wallets/wallets.module';
 
@@ -27,6 +28,7 @@ requireEnv(
     DashboardModule,
     WalletsModule,
     TransfersModule,
+    NotificationsModule,
   ],
   controllers: [GatewayHealthController],
   providers: [

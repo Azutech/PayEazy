@@ -10,18 +10,15 @@ import type {
 } from 'libs/contracts/transfers';
 import { rpcError } from 'libs/common/errors';
 import { PrismaService } from '../database/prisma.service';
+import { TransferNotifier } from '../notifications/transfer.notifier';
 import { PinService } from '../wallets/pin.service';
-import { formatMoney } from '../common/money';
+import { transactionView } from './transaction.view';
 
 const CLEARING_NGN = 'system-clearing-NGN';
 
 type TransferRequest = RequestOf<typeof transferMessages.create>;
 type ListRequest = RequestOf<typeof transferMessages.list>;
 type FundRequest = RequestOf<typeof transferMessages.fundTestAccount>;
-
-type EntryWithDetails = Prisma.LedgerEntryGetPayload<{
-  include: { transaction: true; account: true };
-}>;
 
 interface Posting {
   type: 'TRANSFER' | 'TEST_FUNDING';
@@ -40,6 +37,7 @@ export class TransfersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pins: PinService,
+    private readonly notifier: TransferNotifier,
   ) {}
 
   async transfer(request: TransferRequest): Promise<TransactionView> {
@@ -117,7 +115,7 @@ export class TransfersService {
     });
     const page = entries.slice(0, limit);
     return {
-      items: page.map((entry) => this.view(entry)),
+      items: page.map((entry) => transactionView(entry)),
       nextCursor:
         entries.length > limit ? String(page[page.length - 1].id) : '',
     };
@@ -141,7 +139,7 @@ export class TransfersService {
     if (replay) return replay;
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const entry = await this.prisma.$transaction(async (tx) => {
         // The unique key makes a concurrent duplicate wait here, then fail.
         const transaction = await tx.ledgerTransaction.create({
           data: {
@@ -198,12 +196,13 @@ export class TransfersService {
             },
           ],
         });
-        const entry = await tx.ledgerEntry.findFirstOrThrow({
+        return tx.ledgerEntry.findFirstOrThrow({
           where: { transactionId: transaction.id, accountId: posting.viewer },
           include: { transaction: true, account: true },
         });
-        return this.view(entry);
       });
+      this.notifier.notify(entry.transactionId);
+      return transactionView(entry);
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -238,21 +237,6 @@ export class TransfersService {
         'That idempotency key was already used for a different request',
       );
     }
-    return this.view(entry);
-  }
-
-  private view(entry: EntryWithDetails): TransactionView {
-    const { transaction, account } = entry;
-    return {
-      id: String(entry.id),
-      reference: transaction.reference,
-      type: transaction.type,
-      amount: formatMoney(entry.amount, account.type),
-      currency: account.currency,
-      balanceAfter: formatMoney(entry.balanceAfter, account.type),
-      counterpartyName: entry.counterpartyName,
-      narration: transaction.narration,
-      createdAt: entry.createdAt.toISOString(),
-    };
+    return transactionView(entry);
   }
 }
