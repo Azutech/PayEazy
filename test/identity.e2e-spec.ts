@@ -7,8 +7,16 @@ import { USERS_DB } from './env';
 import { PASSWORD, useBank } from './bank';
 
 describe('identity', () => {
-  const { api, bearer, signUp, login, verifiedUser, dashboard, codes } =
-    useBank();
+  const {
+    api,
+    bearer,
+    signUp,
+    login,
+    verifiedUser,
+    dashboard,
+    codeFor,
+    mails,
+  } = useBank();
 
   describe('the bugs from the review', () => {
     it('answers a successful login, with tokens', async () => {
@@ -59,14 +67,14 @@ describe('identity', () => {
       expect(unknown.body).toEqual(resend.body);
       await api()
         .post('/api/users/verification')
-        .send({ email: bob.email, code: codes.get(ada.email) })
+        .send({ email: bob.email, code: await codeFor(ada.email) })
         .expect(400);
       expect((await login(bob.email)).status).toBe(403);
     });
 
     it('stops accepting even the right code after 5 wrong ones', async () => {
       const { email } = await signUp('Ada');
-      const right = codes.get(email)!;
+      const right = await codeFor(email);
       const wrong = right === '111111' ? '222222' : '111111';
       const tries = [wrong, wrong, wrong, wrong, wrong, right];
       for (const code of tries) {
@@ -84,12 +92,13 @@ describe('identity', () => {
         `UPDATE "User" SET "isActive" = false WHERE "email" = $1`,
         [email],
       );
-      codes.delete(email);
+      const before = mails.length;
       await api()
         .post('/api/users/resend-verification')
         .send({ email })
         .expect(200);
-      expect(codes.has(email)).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(mails).toHaveLength(before);
       expect((await login(email)).status).toBe(403);
     });
 

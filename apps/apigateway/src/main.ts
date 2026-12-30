@@ -3,17 +3,17 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { env } from 'libs/common/env';
+import { stopCleanly } from 'libs/common/shutdown';
 import { AppModule } from './app.module';
+import { configure } from './app.setup';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.setGlobalPrefix('api');
+  configure(app);
   app.use(helmet());
-  // Browsers on these origins only. Unset means no cross-origin access.
-  app.enableCors({ origin: process.env.CORS_ORIGINS?.split(',') ?? false });
   // How many proxies sit in front, so rate limits see the real client address.
   app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 0));
-  app.enableShutdownHooks();
+  stopCleanly(app);
   const port = env('APIGATEWAY_PORT');
   await app.listen(port);
   new Logger('Gateway').log(`HTTP listening on ${port}`);

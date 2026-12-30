@@ -18,7 +18,7 @@ interface Packet {
   expiresAt?: number;
 }
 
-const connection = () => {
+export const redisConnection = () => {
   const url = new URL(env('REDIS_URL'));
   // As in redis-cli, a single value before the @ is the password.
   const [username, password] = url.password
@@ -31,15 +31,19 @@ const connection = () => {
     password: decodeURIComponent(password) || undefined,
     db: Number(url.pathname.slice(1) || 0),
     ...(url.protocol === 'rediss:' && { tls: { servername: url.hostname } }),
-    retryAttempts: Number.MAX_SAFE_INTEGER,
-    retryDelay: 1_000,
   };
 };
+
+const transport = () => ({
+  ...redisConnection(),
+  retryAttempts: Number.MAX_SAFE_INTEGER,
+  retryDelay: 1_000,
+});
 
 export const redisClient = (): RedisOptions => ({
   transport: Transport.REDIS,
   options: {
-    ...connection(),
+    ...transport(),
     serializer: {
       serialize: (packet: object) => ({
         ...packet,
@@ -72,7 +76,7 @@ export async function redisCall<Schema extends z.ZodType, Result>(
  */
 export class RedisServer extends ServerRedis {
   constructor() {
-    super(connection());
+    super(transport());
   }
 
   override async handleMessage(

@@ -1,4 +1,6 @@
 // Runs before each test file, because the apps read these when imported.
+// First: loaded after other Nest packages, core silently omits WebSockets.
+import '@nestjs/core';
 import { TEST_REDIS_PORT, testDb } from './servers';
 
 // Files run in parallel, so each gets its own databases, ports and
@@ -21,5 +23,5 @@ Object.assign(process.env, {
   JWT_SECRET: 'e2e-jwt-secret-'.repeat(3),
   INTERNAL_SERVICE_TOKEN: 'e2e-internal-token-'.repeat(2),
   ALLOW_TEST_FUNDING: 'true',
-  SMTP_URL: '',
+  SMTP_HOST: '', // never the real mail server
 });
