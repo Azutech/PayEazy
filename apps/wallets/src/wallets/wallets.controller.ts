@@ -1,14 +1,14 @@
 import { Controller } from '@nestjs/common';
-import { GrpcMethod } from '@nestjs/microservices';
-import type {
-  FundTestAccountRequest,
-  ListTransactionsRequest,
-  Message,
-  ProvisionWalletRequest,
-  SetPinRequest,
-  TransferRequest,
-} from 'libs/common/contracts';
-import { LedgerService } from '../ledger/ledger.service';
+import {
+  GrpcMethod,
+  MessagePattern,
+  Payload,
+  Transport,
+} from '@nestjs/microservices';
+import { ZodPipe } from 'libs/common/zod.pipe';
+import { type OwnerRequest, ownerSchema } from 'libs/contracts/dashboard';
+import type { Acknowledgement, RequestOf } from 'libs/contracts/message';
+import { walletMessages as messages } from 'libs/contracts/wallets';
 import { PinService } from './pin.service';
 import { WalletsService } from './wallets.service';
 
@@ -17,42 +17,49 @@ export class WalletsController {
   constructor(
     private readonly wallets: WalletsService,
     private readonly pins: PinService,
-    private readonly ledger: LedgerService,
   ) {}
 
-  @GrpcMethod('WalletService', 'ProvisionWallet')
-  provisionWallet(data: ProvisionWalletRequest) {
-    return this.wallets.provision(data);
-  }
-
+  /** For the dashboard. Everything else arrives over Redis. */
   @GrpcMethod('WalletService', 'GetWallet')
-  getWallet(data: { userId: string }) {
+  getForDashboard(@Payload(new ZodPipe(ownerSchema)) data: OwnerRequest) {
     return this.wallets.get(data.userId);
   }
 
-  @GrpcMethod('WalletService', 'SetPin')
-  async setPin(data: SetPinRequest): Promise<Message> {
+  @MessagePattern(messages.ping.pattern, Transport.REDIS)
+  ping(): Acknowledgement {
+    return { message: 'pong' };
+  }
+
+  @MessagePattern(messages.get.pattern, Transport.REDIS)
+  get(
+    @Payload(new ZodPipe(messages.get.request))
+    data: RequestOf<typeof messages.get>,
+  ) {
+    return this.wallets.get(data.userId);
+  }
+
+  @MessagePattern(messages.provision.pattern, Transport.REDIS)
+  provision(
+    @Payload(new ZodPipe(messages.provision.request))
+    data: RequestOf<typeof messages.provision>,
+  ) {
+    return this.wallets.provision(data);
+  }
+
+  @MessagePattern(messages.setPin.pattern, Transport.REDIS)
+  async setPin(
+    @Payload(new ZodPipe(messages.setPin.request))
+    data: RequestOf<typeof messages.setPin>,
+  ): Promise<Acknowledgement> {
     await this.pins.set(data);
     return { message: 'Transaction PIN saved' };
   }
 
-  @GrpcMethod('WalletService', 'ResolveAccount')
-  resolveAccount(data: { accountNumber: string }) {
+  @MessagePattern(messages.resolveAccount.pattern, Transport.REDIS)
+  resolveAccount(
+    @Payload(new ZodPipe(messages.resolveAccount.request))
+    data: RequestOf<typeof messages.resolveAccount>,
+  ) {
     return this.wallets.resolve(data.accountNumber);
-  }
-
-  @GrpcMethod('WalletService', 'Transfer')
-  transfer(data: TransferRequest) {
-    return this.ledger.transfer(data);
-  }
-
-  @GrpcMethod('WalletService', 'ListTransactions')
-  listTransactions(data: ListTransactionsRequest) {
-    return this.ledger.list(data);
-  }
-
-  @GrpcMethod('WalletService', 'FundTestAccount')
-  fundTestAccount(data: FundTestAccountRequest) {
-    return this.ledger.fundTestAccount(data);
   }
 }

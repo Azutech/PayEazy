@@ -1,21 +1,21 @@
 import { status } from '@grpc/grpc-js';
 import { Injectable } from '@nestjs/common';
 import { compare, hash } from 'bcrypt';
-import { SetPinRequest } from 'libs/common/contracts';
-import { rpcError } from 'libs/common/grpc';
+import { rpcError } from 'libs/common/errors';
+import type { RequestOf } from 'libs/contracts/message';
+import type { walletMessages } from 'libs/contracts/wallets';
 import { PrismaService } from '../database/prisma.service';
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60_000;
 
+type SetPinRequest = RequestOf<typeof walletMessages.setPin>;
+
 @Injectable()
 export class PinService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async set({ userId, pin, currentPin }: SetPinRequest): Promise<void> {
-    if (!/^\d{4}$/.test(pin)) {
-      throw rpcError(status.INVALID_ARGUMENT, 'PIN must be 4 digits');
-    }
+  async set({ userId, pin, currentPin = '' }: SetPinRequest): Promise<void> {
     const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
     if (!wallet) throw rpcError(status.NOT_FOUND, 'Wallet not found');
     if (wallet.pinHash) await this.verify(wallet.id, currentPin);

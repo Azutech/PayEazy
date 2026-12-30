@@ -2,7 +2,7 @@ import { execFileSync } from 'child_process';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { Client } from 'pg';
-import { testDb } from './postgres';
+import { testDb } from './servers';
 
 export async function query<T extends object>(
   database: string,

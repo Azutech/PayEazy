@@ -1,15 +1,19 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
-import { HealthClient } from 'libs/common/contracts';
-import { grpcCall } from 'libs/common/grpc';
-import { Public } from '../common/auth.guard';
-import { Services } from '../common/clients';
+import { grpcCall, HealthClient } from 'libs/common/grpc';
+import { redisCall } from 'libs/common/redis';
+import { walletMessages } from 'libs/contracts/wallets';
+import { Public } from '../auth/auth.guard';
+import { GrpcClients, WalletsRedis } from '../common/clients';
 
 @Public()
 @SkipThrottle()
 @Controller('health')
 export class GatewayHealthController {
-  constructor(private readonly services: Services) {}
+  constructor(
+    private readonly grpc: GrpcClients,
+    private readonly redis: WalletsRedis,
+  ) {}
 
   @Get('live')
   live() {
@@ -18,13 +22,19 @@ export class GatewayHealthController {
 
   @Get('ready')
   async ready() {
-    const { users, wallets } = this.services.health;
-    const [usersUp, walletsUp] = await Promise.all([
+    const { users, wallets } = this.grpc.health;
+    const [usersUp, walletsUp, redisUp] = await Promise.all([
       this.isServing(users),
       this.isServing(wallets),
+      redisCall(this.redis.client, walletMessages.ping, {}).then(
+        () => true,
+        () => false,
+      ),
     ]);
-    const body = { users: usersUp, wallets: walletsUp };
-    if (!usersUp || !walletsUp) throw new ServiceUnavailableException(body);
+    const body = { users: usersUp, wallets: walletsUp, redis: redisUp };
+    if (!usersUp || !walletsUp || !redisUp) {
+      throw new ServiceUnavailableException(body);
+    }
     return body;
   }
 

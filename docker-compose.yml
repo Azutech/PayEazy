@@ -10,6 +10,7 @@ x-service: &service
     USERS_GRPC_URL: users:30031
     WALLETS_GRPC_BIND: 0.0.0.0:30032
     WALLETS_GRPC_URL: wallets:30032
+    REDIS_URL: redis://:redis@redis:6379
     JWT_SECRET: ${JWT_SECRET:?set it in .env}
     INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set it in .env}
     SMTP_URL: ${SMTP_URL:-}
@@ -38,6 +39,14 @@ services:
     ports: ['127.0.0.1:5434:5432']
     volumes: ['wallets-data:/var/lib/postgresql/data']
 
+  redis:
+    image: redis:7
+    command: ['redis-server', '--requirepass', 'redis', '--save', '']
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a redis ping | grep PONG']
+      interval: 3s
+      retries: 20
+
   migrate:
     <<: *service
     build: { context: ., target: migrate, args: { APP: users } }
@@ -51,12 +60,14 @@ services:
     build: { context: ., args: { APP: users } }
     depends_on:
       migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
 
   wallets:
     <<: *service
     build: { context: ., args: { APP: wallets } }
     depends_on:
       migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
 
   gateway:
     <<: *service

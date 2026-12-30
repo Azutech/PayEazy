@@ -1,25 +1,22 @@
 import { Module } from '@nestjs/common';
 import { requireEnv } from 'libs/common/env';
 import { HEALTH_PROBE, HealthController } from 'libs/common/health.controller';
+import { DatabaseModule } from './database/database.module';
 import { PrismaService } from './database/prisma.service';
-import { LedgerService } from './ledger/ledger.service';
-import { PinService } from './wallets/pin.service';
-import { WalletsController } from './wallets/wallets.controller';
-import { WalletsService } from './wallets/wallets.service';
+import { TransfersModule } from './transfers/transfers.module';
+import { WalletsModule } from './wallets/wallets.module';
 
 requireEnv(
   'WALLETS_DATABASE_URL',
   'WALLETS_GRPC_BIND',
+  'REDIS_URL',
   'INTERNAL_SERVICE_TOKEN',
 );
 
 @Module({
-  controllers: [WalletsController, HealthController],
+  imports: [DatabaseModule, WalletsModule, TransfersModule],
+  controllers: [HealthController],
   providers: [
-    LedgerService,
-    PinService,
-    PrismaService,
-    WalletsService,
     {
       provide: HEALTH_PROBE,
       inject: [PrismaService],
@@ -27,4 +24,4 @@ requireEnv(
     },
   ],
 })
-export class WalletsModule {}
+export class AppModule {}

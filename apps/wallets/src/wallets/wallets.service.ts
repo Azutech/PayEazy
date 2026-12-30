@@ -2,14 +2,15 @@ import { randomInt } from 'crypto';
 import { status } from '@grpc/grpc-js';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@wallet-bank/wallets-db';
-import {
-  ProvisionWalletRequest,
+import { rpcError } from 'libs/common/errors';
+import type { RequestOf } from 'libs/contracts/message';
+import type {
   ResolvedAccount,
+  walletMessages,
   WalletView,
-} from 'libs/common/contracts';
-import { rpcError } from 'libs/common/grpc';
+} from 'libs/contracts/wallets';
 import { PrismaService } from '../database/prisma.service';
-import { formatMoney } from '../ledger/money';
+import { formatMoney } from '../common/money';
 
 const include = {
   accounts: { orderBy: { type: 'desc' } }, // FIAT before CRYPTO
@@ -25,10 +26,9 @@ export class WalletsService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Safe to repeat: the outbox delivers at least once. */
-  async provision(request: ProvisionWalletRequest): Promise<WalletView> {
-    if (!request.userId) {
-      throw rpcError(status.INVALID_ARGUMENT, 'userId is required');
-    }
+  async provision(
+    request: RequestOf<typeof walletMessages.provision>,
+  ): Promise<WalletView> {
     for (let attempt = 0; attempt < 5; attempt++) {
       const existing = await this.find(request.userId);
       if (existing) return this.view(existing);

@@ -6,35 +6,42 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
-import { ClientsModule } from '@nestjs/microservices';
-import {
-  HealthClient,
-  UserServiceClient,
-  WalletServiceClient,
-} from 'libs/common/contracts';
+import { ClientProxy, ClientsModule } from '@nestjs/microservices';
 import { env } from 'libs/common/env';
-import { grpcOptions } from 'libs/common/grpc';
+import { grpcOptions, HealthClient } from 'libs/common/grpc';
+import { redisClient } from 'libs/common/redis';
+import type { AuthGrpcClient } from 'libs/contracts/auth';
+import type {
+  ProfileGrpcClient,
+  WalletGrpcClient,
+} from 'libs/contracts/dashboard';
 
-/** Typed handles on the services behind the gateway. */
+/** gRPC: auth, the dashboard and health checks. */
 @Injectable()
-export class Services implements OnModuleInit {
-  users!: UserServiceClient;
-  wallets!: WalletServiceClient;
+export class GrpcClients implements OnModuleInit {
+  users!: AuthGrpcClient & ProfileGrpcClient;
+  wallets!: WalletGrpcClient;
   health!: Record<'users' | 'wallets', HealthClient>;
 
   constructor(
-    @Inject('USER_SERVICE') private readonly userClient: ClientGrpc,
-    @Inject('WALLET_SERVICE') private readonly walletClient: ClientGrpc,
+    @Inject('USERS_GRPC') private readonly usersGrpc: ClientGrpc,
+    @Inject('WALLETS_GRPC') private readonly walletsGrpc: ClientGrpc,
   ) {}
 
   onModuleInit() {
-    this.users = this.userClient.getService('UserService');
-    this.wallets = this.walletClient.getService('WalletService');
+    this.users = this.usersGrpc.getService('UserService');
+    this.wallets = this.walletsGrpc.getService('WalletService');
     this.health = {
-      users: this.userClient.getService('Health'),
-      wallets: this.walletClient.getService('Health'),
+      users: this.usersGrpc.getService('Health'),
+      wallets: this.walletsGrpc.getService('Health'),
     };
   }
+}
+
+/** Redis: everything else the wallet service does. */
+@Injectable()
+export class WalletsRedis {
+  constructor(@Inject('WALLETS_REDIS') readonly client: ClientProxy) {}
 }
 
 @Global()
@@ -42,16 +49,17 @@ export class Services implements OnModuleInit {
   imports: [
     ClientsModule.registerAsync([
       {
-        name: 'USER_SERVICE',
+        name: 'USERS_GRPC',
         useFactory: () => grpcOptions('user', env('USERS_GRPC_URL')),
       },
       {
-        name: 'WALLET_SERVICE',
+        name: 'WALLETS_GRPC',
         useFactory: () => grpcOptions('wallet', env('WALLETS_GRPC_URL')),
       },
+      { name: 'WALLETS_REDIS', useFactory: redisClient },
     ]),
   ],
-  providers: [Services],
-  exports: [Services],
+  providers: [GrpcClients, WalletsRedis],
+  exports: [GrpcClients, WalletsRedis],
 })
-export class ServicesModule {}
+export class ClientsProvider {}

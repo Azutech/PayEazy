@@ -25,6 +25,6 @@ ENV NODE_ENV=production
 ARG APP
 COPY --from=pruned /app/node_modules ./node_modules
 COPY --from=pruned /app/dist/apps/$APP ./dist
-COPY --from=pruned /app/libs/proto ./libs/proto
+COPY --from=pruned /app/libs/contracts/proto ./libs/contracts/proto
 USER node
 CMD ["node", "dist/main.js"]

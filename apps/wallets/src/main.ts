@@ -1,19 +1,13 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { env } from 'libs/common/env';
-import { grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
-import { WalletsModule } from './app.module';
+import { AppModule } from './app.module';
+import { listen } from './listen';
 
 async function bootstrap() {
-  const url = env('WALLETS_GRPC_BIND');
-  const app = await NestFactory.createMicroservice(
-    WalletsModule,
-    grpcOptions('wallet', url),
-  );
-  app.useGlobalGuards(new InternalAuthGuard());
+  const app = await NestFactory.create(AppModule);
   app.enableShutdownHooks();
-  await app.listen();
-  new Logger('Wallets').log(`gRPC listening on ${url}`);
+  await listen(app);
+  new Logger('Wallets').log('Listening on gRPC and Redis');
 }
 
 bootstrap().catch((error) => {

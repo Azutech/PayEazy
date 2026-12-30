@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
-import type { Session, UserProfile } from 'libs/common/contracts';
+import type { Session } from 'libs/contracts/auth';
+import type { UserProfile } from 'libs/contracts/dashboard';
 import { query } from './database';
 import { USERS_DB } from './env';
 import { PASSWORD, useBank } from './bank';

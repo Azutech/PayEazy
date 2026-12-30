@@ -1,20 +1,19 @@
 import { randomUUID } from 'crypto';
 import type { Server } from 'http';
 import type { INestApplication, INestMicroservice } from '@nestjs/common';
-import { ClientGrpcProxy } from '@nestjs/microservices';
+import { ClientRedis } from '@nestjs/microservices';
 import { Test } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { AppModule } from 'apps/apigateway/src/app.module';
 import { UsersModule } from 'apps/users/src/app.module';
 import { Mailer } from 'apps/users/src/mail/mailer';
-import { WalletsModule } from 'apps/wallets/src/app.module';
-import type {
-  Session,
-  UserProfile,
-  WalletServiceClient,
-  WalletView,
-} from 'libs/common/contracts';
-import { grpcCall, grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
+import { AppModule as WalletsModule } from 'apps/wallets/src/app.module';
+import { listen } from 'apps/wallets/src/listen';
+import { grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
+import { redisCall, redisClient } from 'libs/common/redis';
+import type { Session } from 'libs/contracts/auth';
+import type { Dashboard } from 'libs/contracts/dashboard';
+import { transferMessages } from 'libs/contracts/transfers';
 import request from 'supertest';
 import { migrated } from './database';
 import { USERS_DB, WALLETS_DB } from './env';
@@ -26,21 +25,26 @@ export const PIN = '4821';
 export function useBank() {
   let gateway: INestApplication<Server>;
   let users: INestMicroservice;
-  let wallets: INestMicroservice;
-  let walletClient: ClientGrpcProxy;
-  let walletService: WalletServiceClient;
+  let wallets: INestApplication;
+  let redis: ClientRedis;
   const codes = new Map<string, string>();
   let phone = 8030000000;
 
-  const startWallets = async () => {
+  const startWalletsCopy = async (bind = process.env.WALLETS_GRPC_BIND) => {
     const module = await Test.createTestingModule({
       imports: [WalletsModule],
     }).compile();
-    wallets = module.createNestMicroservice(
-      grpcOptions('wallet', process.env.WALLETS_GRPC_BIND!),
-    );
-    wallets.useGlobalGuards(new InternalAuthGuard());
-    await wallets.listen();
+    const app = module.createNestApplication();
+    const original = process.env.WALLETS_GRPC_BIND;
+    process.env.WALLETS_GRPC_BIND = bind;
+    await listen(app).finally(() => {
+      process.env.WALLETS_GRPC_BIND = original;
+    });
+    return app;
+  };
+
+  const startWallets = async () => {
+    wallets = await startWalletsCopy();
   };
 
   beforeAll(async () => {
@@ -84,16 +88,13 @@ export function useBank() {
       .compile();
     gateway = gatewayModule.createNestApplication();
     gateway.setGlobalPrefix('api');
-    await gateway.init();
+    await gateway.listen(0, '127.0.0.1');
 
-    walletClient = new ClientGrpcProxy(
-      grpcOptions('wallet', process.env.WALLETS_GRPC_URL!).options,
-    );
-    walletService = walletClient.getService('WalletService');
+    redis = new ClientRedis(redisClient().options!);
   }, 90_000);
 
   afterAll(async () => {
-    walletClient?.close();
+    await redis?.close();
     await gateway?.close();
     await users?.close();
     await wallets?.close();
@@ -137,7 +138,7 @@ export function useBank() {
         .get('/api/users/dashboard')
         .set(bearer(token))
         .expect(200);
-      const body = res.body as { user: UserProfile; wallet: WalletView | null };
+      const body = res.body as Dashboard;
       if (body.wallet) return { user: body.user, wallet: body.wallet };
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
@@ -149,7 +150,7 @@ export function useBank() {
     const { wallet } = await dashboard(user.accessToken);
     const { accountNumber } = wallet.accounts[0];
     if (funds) {
-      await grpcCall(walletService.fundTestAccount, {
+      await redisCall(redis, transferMessages.fundTestAccount, {
         accountNumber,
         amount: funds,
         idempotencyKey: randomUUID(),
@@ -193,6 +194,7 @@ export function useBank() {
     startWallets,
     codes,
     stopWallets,
-    walletService: () => walletService,
+    redis: () => redis,
+    startWalletsCopy,
   };
 }

@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package wallet;
+
+// Only what the dashboard needs. Every other wallet call goes over Redis: see
+// libs/contracts/wallets.ts and transfers.ts.
+service WalletService {
+  rpc GetWallet (GetWalletRequest) returns (Wallet);
+}
+
+message GetWalletRequest {
+  string userId = 1;
+}
+
+message Account {
+  string id = 1;
+  string type = 2;
+  string currency = 3;
+  // A decimal string ("1500.00"), never floating point.
+  string balance = 4;
+  string accountNumber = 5;
+}
+
+message Wallet {
+  string id = 1;
+  string holderName = 2;
+  bool pinSet = 3;
+  repeated Account accounts = 4;
+}

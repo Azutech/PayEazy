@@ -5,12 +5,10 @@ import {
   OnApplicationBootstrap,
   OnApplicationShutdown,
 } from '@nestjs/common';
-import type { ClientGrpc } from '@nestjs/microservices';
-import {
-  ProvisionWalletRequest,
-  WalletServiceClient,
-} from 'libs/common/contracts';
-import { grpcCall } from 'libs/common/grpc';
+import { ClientProxy } from '@nestjs/microservices';
+import { redisCall } from 'libs/common/redis';
+import { type RequestOf } from 'libs/contracts/message';
+import { walletMessages } from 'libs/contracts/wallets';
 import { PrismaService } from '../database/prisma.service';
 
 export const USER_REGISTERED = 'user.registered';
@@ -32,7 +30,7 @@ export class OutboxRelay
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject('WALLET_SERVICE') private readonly client: ClientGrpc,
+    @Inject('WALLETS_REDIS') private readonly client: ClientProxy,
   ) {}
 
   onApplicationBootstrap() {
@@ -57,16 +55,15 @@ export class OutboxRelay
       orderBy: { createdAt: 'asc' },
       take: BATCH,
     });
-    const wallets =
-      this.client.getService<WalletServiceClient>('WalletService');
     for (const event of events) {
       try {
         if (event.type !== USER_REGISTERED) {
           throw new Error(`Unknown event type ${event.type}`);
         }
-        await grpcCall(
-          wallets.provisionWallet,
-          event.payload as unknown as ProvisionWalletRequest,
+        await redisCall(
+          this.client,
+          walletMessages.provision,
+          event.payload as RequestOf<typeof walletMessages.provision>,
         );
         await this.prisma.outboxEvent.update({
           where: { id: event.id },

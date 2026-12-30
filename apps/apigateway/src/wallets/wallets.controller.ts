@@ -1,75 +1,44 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  Headers,
-  Param,
-  Post,
-  Put,
-  Query,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Put } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { grpcCall } from 'libs/common/grpc';
-import { UserId } from '../common/auth.guard';
-import { Services } from '../common/clients';
+import { redisCall } from 'libs/common/redis';
+import { ZodPipe } from 'libs/common/zod.pipe';
 import {
-  AccountNumberDto,
-  ListTransactionsDto,
-  SetPinDto,
-  TransferDto,
-} from './wallets.dto';
+  accountNumber,
+  setPinSchema,
+  walletMessages,
+} from 'libs/contracts/wallets';
+import type { z } from 'zod';
+import { UserId } from '../auth/auth.guard';
+import { WalletsRedis } from '../common/clients';
 
 @Controller()
 export class WalletsController {
-  constructor(private readonly services: Services) {}
+  constructor(private readonly redis: WalletsRedis) {}
 
   @Get('wallet')
-  wallet(@UserId() userId: string) {
-    return grpcCall(this.services.wallets.getWallet, { userId });
+  show(@UserId() userId: string) {
+    return redisCall(this.redis.client, walletMessages.get, { userId });
   }
 
   @Put('wallet/pin')
-  setPin(@UserId() userId: string, @Body() body: SetPinDto) {
-    const { pin, currentPin = '' } = body;
-    return grpcCall(this.services.wallets.setPin, { userId, pin, currentPin });
+  setPin(
+    @UserId() userId: string,
+    @Body(new ZodPipe(setPinSchema)) body: z.output<typeof setPinSchema>,
+  ) {
+    return redisCall(this.redis.client, walletMessages.setPin, {
+      ...body,
+      userId,
+    });
   }
 
   /** Name enquiry. Limited, because it maps numbers to people. */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get('accounts/:accountNumber')
-  resolveAccount(@Param() { accountNumber }: AccountNumberDto) {
-    return grpcCall(this.services.wallets.resolveAccount, { accountNumber });
-  }
-
-  @Post('transfers')
-  transfer(
-    @UserId() userId: string,
-    @Headers('idempotency-key') idempotencyKey: string | undefined,
-    @Body() body: TransferDto,
+  resolveAccount(
+    @Param('accountNumber', new ZodPipe(accountNumber)) number: string,
   ) {
-    if (!idempotencyKey || !/^[\w-]{8,64}$/.test(idempotencyKey)) {
-      throw new BadRequestException(
-        'Send an Idempotency-Key header of 8 to 64 letters, digits, - or _',
-      );
-    }
-    return grpcCall(this.services.wallets.transfer, {
-      userId,
-      toAccountNumber: body.toAccountNumber,
-      amount: body.amount,
-      narration: body.narration ?? '',
-      pin: body.pin,
-      idempotencyKey,
-    });
-  }
-
-  @Get('transactions')
-  transactions(@UserId() userId: string, @Query() query: ListTransactionsDto) {
-    return grpcCall(this.services.wallets.listTransactions, {
-      userId,
-      currency: query.currency ?? 'NGN',
-      cursor: query.cursor ?? '',
-      limit: query.limit ?? 20,
+    return redisCall(this.redis.client, walletMessages.resolveAccount, {
+      accountNumber: number,
     });
   }
 }

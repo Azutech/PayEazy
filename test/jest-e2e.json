@@ -13,8 +13,8 @@
     "^.+\\.ts$": "ts-jest"
   },
   "testEnvironment": "node",
-  "globalSetup": "<rootDir>/test/postgres.ts",
-  "globalTeardown": "<rootDir>/test/postgres-stop.ts",
+  "globalSetup": "<rootDir>/test/servers.ts",
+  "globalTeardown": "<rootDir>/test/servers-stop.ts",
   "testTimeout": 30000,
   "setupFiles": [
     "<rootDir>/test/env.ts"

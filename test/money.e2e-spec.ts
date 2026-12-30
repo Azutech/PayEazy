@@ -1,5 +1,8 @@
 import { randomUUID } from 'crypto';
-import type { TransactionPage, TransactionView } from 'libs/common/contracts';
+import type {
+  TransactionPage,
+  TransactionView,
+} from 'libs/contracts/transfers';
 import { query } from './database';
 import { WALLETS_DB } from './env';
 import { PIN, useBank } from './bank';

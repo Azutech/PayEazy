@@ -1,26 +1,25 @@
 // Test money: npm run fund -- <accountNumber> <amount>
 import { randomUUID } from 'crypto';
-import { ClientGrpcProxy } from '@nestjs/microservices';
-import type { WalletServiceClient } from '../libs/common/contracts';
-import { grpcCall, grpcOptions } from '../libs/common/grpc';
-import { env } from '../libs/common/env';
+import { ClientRedis } from '@nestjs/microservices';
+import { redisCall, redisClient } from '../libs/common/redis';
+import { transferMessages } from '../libs/contracts/transfers';
 
 async function main() {
   const [accountNumber, amount] = process.argv.slice(2);
   if (!accountNumber || !amount) {
     throw new Error('Usage: npm run fund -- <accountNumber> <amount>');
   }
-  const client = new ClientGrpcProxy(
-    grpcOptions('wallet', env('WALLETS_GRPC_URL')).options,
-  );
-  const wallets = client.getService<WalletServiceClient>('WalletService');
-  const result = await grpcCall(wallets.fundTestAccount, {
-    accountNumber,
-    amount,
-    idempotencyKey: randomUUID(),
-  });
-  console.log(`New balance: ${result.balanceAfter} ${result.currency}`);
-  client.close();
+  const client = new ClientRedis(redisClient().options!);
+  try {
+    const result = await redisCall(client, transferMessages.fundTestAccount, {
+      accountNumber,
+      amount,
+      idempotencyKey: randomUUID(),
+    });
+    console.log(`New balance: ${result.balanceAfter} ${result.currency}`);
+  } finally {
+    await client.close();
+  }
 }
 
 main().catch((error: Error) => {
