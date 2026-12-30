@@ -1,7 +1,8 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { env } from 'libs/common/env';
-import { grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
+import { grpcOptions } from 'libs/common/grpc';
+import { InternalAuthGuard } from 'libs/guards/internal-auth.guard';
 import { stopCleanly } from 'libs/common/shutdown';
 import { AppModule } from './app.module';
 

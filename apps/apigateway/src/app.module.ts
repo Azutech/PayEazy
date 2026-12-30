@@ -2,12 +2,12 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { requireEnv } from 'libs/common/env';
+import { LiveModule } from 'libs/notifications/live/live.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ClientsProvider } from './infrastructure/clients/clients.module';
 import { RpcExceptionFilter } from './common/filters/rpc-exception.filter';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { HealthModule } from './modules/health/health.module';
-import { NotificationsModule } from './modules/notifications/notifications.module';
 import { TransfersModule } from './modules/transfers/transfers.module';
 import { WalletsModule } from './modules/wallets/wallets.module';
 
@@ -28,7 +28,7 @@ requireEnv(
     DashboardModule,
     WalletsModule,
     TransfersModule,
-    NotificationsModule,
+    LiveModule.register(AuthModule),
     HealthModule,
   ],
   providers: [

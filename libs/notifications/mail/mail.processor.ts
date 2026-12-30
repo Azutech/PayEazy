@@ -1,17 +1,16 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
+import { MAIL_QUEUE } from 'libs/queues/queue.names';
 import {
-  MAIL_QUEUE,
   TRANSACTION,
   transactionJob,
   VERIFICATION_CODE,
   verificationCodeJob,
-} from 'libs/contracts/notifications';
-import { VerificationService } from '../../auth/services/verification.service';
-import { UsersRepository } from '../../users/repositories/users.repository';
-import { type Mail, MailerService } from '../services/mailer.service';
-import { transactionMail, verificationMail } from '../templates/mail.templates';
+} from '../notification.jobs';
+import { MailDirectory } from './mail.directory';
+import { type Mail, MailerService } from './mailer.service';
+import { transactionMail, verificationMail } from './mail.templates';
 
 /** Sends queued mail. A send that throws is tried again by BullMQ. */
 @Processor(MAIL_QUEUE, { concurrency: 5 })
@@ -19,9 +18,8 @@ export class MailProcessor extends WorkerHost {
   private readonly logger = new Logger(MailProcessor.name);
 
   constructor(
-    private readonly users: UsersRepository,
+    private readonly directory: MailDirectory,
     private readonly mailer: MailerService,
-    private readonly verification: VerificationService,
   ) {
     super();
   }
@@ -61,15 +59,13 @@ export class MailProcessor extends WorkerHost {
     switch (job.name) {
       case VERIFICATION_CODE: {
         const { userId } = verificationCodeJob.parse(job.data);
-        const user = await this.users.findById(userId);
-        if (!user || user.emailVerifiedAt) return null;
-        const code = await this.verification.issueCode(userId);
-        return { to: user.email, ...verificationMail(code) };
+        const issued = await this.directory.issueCode(userId);
+        return issued && { to: issued.email, ...verificationMail(issued.code) };
       }
       case TRANSACTION: {
         const { userId, transaction } = transactionJob.parse(job.data);
-        const user = await this.users.findById(userId);
-        return user && { to: user.email, ...transactionMail(transaction) };
+        const to = await this.directory.findEmail(userId);
+        return to ? { to, ...transactionMail(transaction) } : null;
       }
       default:
         throw new UnrecoverableError(`Unknown mail job ${job.name}`);

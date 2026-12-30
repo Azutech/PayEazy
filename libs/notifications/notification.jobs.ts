@@ -1,11 +1,6 @@
-// Jobs that travel over BullMQ, and the event browsers receive.
+// The jobs behind each notification, and the event browsers receive.
 import { z } from 'zod';
-import type { TransactionView } from './transfers';
-
-/** Worked by the users service, which owns email addresses. */
-export const MAIL_QUEUE = 'mail';
-/** Worked by the gateway, which holds the WebSocket connections. */
-export const LIVE_QUEUE = 'live';
+import type { TransactionView } from 'libs/contracts/transfers';
 
 export const VERIFICATION_CODE = 'verification-code';
 export const TRANSACTION = 'transaction';

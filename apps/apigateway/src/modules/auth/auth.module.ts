@@ -4,7 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { env } from 'libs/common/env';
 import { JWT_AUDIENCE, JWT_ISSUER } from 'libs/common/jwt';
 import { AuthController } from './controllers/auth.controller';
-import { AuthGuard } from './guards/auth.guard';
+import { AuthGuard } from 'libs/guards/auth.guard';
 
 /** Importing this protects every route in the app that is not @Public(). */
 @Module({

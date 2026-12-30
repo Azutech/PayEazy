@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { status } from '@grpc/grpc-js';
 import { Injectable } from '@nestjs/common';
 import { rpcError } from 'libs/common/errors';
+import { NotificationsPublisher } from 'libs/notifications/publisher/notifications.publisher';
 import type { RequestOf } from 'libs/contracts/message';
 import type {
   TransactionPage,
@@ -17,7 +18,6 @@ import {
   type Posting,
 } from '../repositories/ledger.repository';
 import { toTransactionView } from '../mappers/transaction.mapper';
-import { TransferNotifierService } from './transfer-notifier.service';
 
 type TransferRequest = RequestOf<typeof transferMessages.create>;
 type ListRequest = RequestOf<typeof transferMessages.list>;
@@ -29,7 +29,7 @@ export class TransfersService {
     private readonly ledger: LedgerRepository,
     private readonly wallets: WalletsRepository,
     private readonly pins: PinService,
-    private readonly notifier: TransferNotifierService,
+    private readonly notifications: NotificationsPublisher,
   ) {}
 
   async transfer(request: TransferRequest): Promise<TransactionView> {
@@ -110,7 +110,7 @@ export class TransfersService {
 
     const result = await this.ledger.post(posting);
     if (result.status === 'posted') {
-      this.notifier.notify(result.lines);
+      this.notifyCustomers(result.lines);
       return viewed(result.lines);
     }
     if (result.status === 'insufficient-funds') {
@@ -123,6 +123,17 @@ export class TransfersService {
     const winner = await this.findEarlier(posting);
     if (winner) return viewed(winner);
     throw rpcError(status.ABORTED, 'The transfer was not made. Try again.');
+  }
+
+  private notifyCustomers(lines: LedgerLine[]): void {
+    for (const line of lines) {
+      const userId = line.account.wallet?.userId;
+      if (!userId) continue; // the bank's own account
+      this.notifications.transaction({
+        userId,
+        transaction: toTransactionView(line),
+      });
+    }
   }
 
   /** What a request with this key already did, if anything. */

@@ -1,36 +1,14 @@
 import { createHmac, randomInt, timingSafeEqual } from 'crypto';
-import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
-import type { Queue } from 'bullmq';
 import { env } from 'libs/common/env';
-import { enqueue } from 'libs/common/queue';
-import {
-  MAIL_QUEUE,
-  VERIFICATION_CODE,
-  type VerificationCodeJob,
-} from 'libs/contracts/notifications';
 import { VerificationRepository } from '../repositories/verification.repository';
 
 const LIFETIME_MS = 15 * 60_000;
-const RESEND_AFTER_MS = 60_000;
 const MAX_ATTEMPTS = 5;
 
 @Injectable()
 export class VerificationService {
-  constructor(
-    private readonly codes: VerificationRepository,
-    @InjectQueue(MAIL_QUEUE) private readonly mail: Queue,
-  ) {}
-
-  /** Emails a code, unless one was asked for in the last minute. */
-  requestCode(userId: string): void {
-    enqueue<VerificationCodeJob>(
-      this.mail,
-      VERIFICATION_CODE,
-      { userId },
-      { deduplication: { id: userId, ttl: RESEND_AFTER_MS } },
-    );
-  }
+  constructor(private readonly codes: VerificationRepository) {}
 
   /** Makes a new code, which replaces any earlier one. */
   async issueCode(userId: string): Promise<string> {

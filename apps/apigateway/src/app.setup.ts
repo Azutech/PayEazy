@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { SocketAdapter } from './infrastructure/websocket/socket.adapter';
+import { SocketAdapter } from 'libs/notifications/live/socket.adapter';
 
 /** Settings the tests need as well as main.ts. */
 export function configure(app: INestApplication): void {

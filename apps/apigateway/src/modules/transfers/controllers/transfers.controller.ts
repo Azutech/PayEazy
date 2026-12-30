@@ -9,7 +9,7 @@ import {
   transferMessages,
   transferSchema,
 } from 'libs/contracts/transfers';
-import { UserId } from '../../auth/guards/auth.guard';
+import { UserId } from 'libs/guards/auth.guard';
 import { WalletsRedis } from '../../../infrastructure/clients/clients.module';
 
 // @Headers() does not take pipes.

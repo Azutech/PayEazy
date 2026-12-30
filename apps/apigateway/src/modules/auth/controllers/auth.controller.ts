@@ -15,7 +15,7 @@ import {
   verificationSchema,
 } from 'libs/contracts/auth';
 import { GrpcClients } from '../../../infrastructure/clients/clients.module';
-import { Public } from '../guards/auth.guard';
+import { Public } from 'libs/guards/auth.guard';
 
 const strict = () => Throttle({ default: { limit: 10, ttl: 60_000 } });
 

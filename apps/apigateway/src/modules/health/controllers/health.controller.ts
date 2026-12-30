@@ -3,7 +3,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { grpcCall, HealthClient } from 'libs/common/grpc';
 import { redisCall } from 'libs/common/redis';
 import { walletMessages } from 'libs/contracts/wallets';
-import { Public } from '../../auth/guards/auth.guard';
+import { Public } from 'libs/guards/auth.guard';
 import {
   GrpcClients,
   WalletsRedis,

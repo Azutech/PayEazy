@@ -8,6 +8,7 @@ import type {
   VerificationRequest,
 } from 'libs/contracts/auth';
 import { rpcError } from 'libs/common/errors';
+import { NotificationsPublisher } from 'libs/notifications/publisher/notifications.publisher';
 import { OutboxRelayService } from '../../outbox/services/outbox-relay.service';
 import { UsersRepository } from '../../users/repositories/users.repository';
 import { SessionService } from './session.service';
@@ -23,6 +24,7 @@ export class AuthService {
   constructor(
     private readonly users: UsersRepository,
     private readonly verification: VerificationService,
+    private readonly notifications: NotificationsPublisher,
     private readonly sessions: SessionService,
     private readonly outbox: OutboxRelayService,
   ) {}
@@ -37,14 +39,14 @@ export class AuthService {
       );
     }
     this.outbox.wake();
-    this.verification.requestCode(user.id);
+    this.notifications.verificationCode(user.id);
   }
 
   /** Silent when there is nothing to send, so it cannot be used to find users. */
   async resendVerification(email: string): Promise<void> {
     const user = await this.users.findByEmail(email);
     if (user && !user.emailVerifiedAt) {
-      this.verification.requestCode(user.id);
+      this.notifications.verificationCode(user.id);
     }
   }
 

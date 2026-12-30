@@ -32,20 +32,25 @@ apps/<service>/src/
     controllers/          receive requests or messages, and check them
     services/             business rules
     repositories/         database queries, and nothing else
-    processors/           work through a queue
-    guards/, gateways/, mappers/, templates/   only where needed
-  infrastructure/         database, clients of other services, WebSockets
+    mappers/              only where needed
+  infrastructure/         database, clients of other services
   common/                 helpers shared by this service's features
 
 libs/contracts/           what services say to each other: Zod schemas,
-                          message and job names, gRPC .proto files
-libs/common/              transports, queues, errors, environment
+                          message names, gRPC .proto files
+libs/queues/              BullMQ: queue names, connection, retry settings
+libs/notifications/
+  publisher/              how a service asks for a notification
+  mail/                   email worker, SMTP, templates (runs in users)
+  live/                   WebSocket worker and gateway (runs in apigateway)
+libs/guards/              customer sign-in, and trust between services
+libs/common/              transports, errors, environment
 prisma/<service>/         schema, migrations and Prisma settings
 docker/                   image and local stack
 scripts/, test/           development commands, end-to-end tests
 ```
 
-Only repositories may query the database; `npm run lint` fails otherwise. The gateway has no database, so its features have no service or repository.
+Only repositories may query the database; `npm run lint` fails otherwise, or if `libs/` imports from `apps/`. The gateway has no database, so its features have no service or repository.
 
 To add a wallet call: define it in `libs/contracts`, handle it in `apps/wallets` with `@MessagePattern`, and send it from the gateway with `redisCall`. The schema checks it at both ends.
 
@@ -82,6 +87,8 @@ Both kinds go through [BullMQ](https://docs.bullmq.io), so a slow mail server or
 | --- | --- | --- |
 | `mail` | `users` | verification codes, transaction alerts |
 | `live` | `apigateway` | transaction events for open sockets |
+
+To add a notification: define its job in `libs/notifications/notification.jobs.ts`, add a method to the publisher, and handle it in the `mail` or `live` processor.
 
 A failed job is tried 10 times over about 40 minutes, then kept for 7 days. An email can arrive twice if a worker stops just after sending it. A notification is lost if `wallets` stops in the instant between saving a transfer and queueing it; the transfer itself is safe and in the customer's history.
 

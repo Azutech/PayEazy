@@ -4,7 +4,7 @@ import { failureOf, toRpcError } from 'libs/common/errors';
 import { grpcCall } from 'libs/common/grpc';
 import type { Dashboard } from 'libs/contracts/dashboard';
 import type { WalletView } from 'libs/contracts/wallets';
-import { UserId } from '../../auth/guards/auth.guard';
+import { UserId } from 'libs/guards/auth.guard';
 import { GrpcClients } from '../../../infrastructure/clients/clients.module';
 
 @Controller('users/dashboard')

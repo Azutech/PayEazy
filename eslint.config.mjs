@@ -50,4 +50,20 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['libs/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/apps/**', 'apps/**'],
+              message: 'Libraries must not depend on a service.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

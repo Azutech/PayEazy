@@ -10,10 +10,11 @@ import { AppModule as UsersModule } from 'apps/users/src/app.module';
 import {
   type Mail,
   MailerService,
-} from 'apps/users/src/modules/mail/services/mailer.service';
+} from 'libs/notifications/mail/mailer.service';
 import { AppModule as WalletsModule } from 'apps/wallets/src/app.module';
 import { listen } from 'apps/wallets/src/app.setup';
-import { grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
+import { grpcOptions } from 'libs/common/grpc';
+import { InternalAuthGuard } from 'libs/guards/internal-auth.guard';
 import { redisCall, redisClient } from 'libs/common/redis';
 import type { Session } from 'libs/contracts/auth';
 import type { Dashboard } from 'libs/contracts/dashboard';

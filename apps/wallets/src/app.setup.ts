@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { env } from 'libs/common/env';
-import { grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
+import { grpcOptions } from 'libs/common/grpc';
+import { InternalAuthGuard } from 'libs/guards/internal-auth.guard';
 import { RedisServer } from 'libs/common/redis';
 
 /** gRPC for the dashboard and health checks, Redis for everything else. */

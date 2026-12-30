@@ -8,7 +8,7 @@ import {
   walletMessages,
 } from 'libs/contracts/wallets';
 import type { z } from 'zod';
-import { UserId } from '../../auth/guards/auth.guard';
+import { UserId } from 'libs/guards/auth.guard';
 import { WalletsRedis } from '../../../infrastructure/clients/clients.module';
 
 @Controller()

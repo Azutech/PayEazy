@@ -1,5 +1,5 @@
 import type { TransactionView } from 'libs/contracts/transfers';
-import type { Mail } from '../services/mailer.service';
+import type { Mail } from './mailer.service';
 
 type Content = Omit<Mail, 'to'>;
 

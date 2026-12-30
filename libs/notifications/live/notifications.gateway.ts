@@ -5,7 +5,7 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import type { LiveEvents } from 'libs/contracts/notifications';
+import type { LiveEvents } from '../notification.jobs';
 import type { DefaultEventsMap, Server, Socket } from 'socket.io';
 
 interface Session {

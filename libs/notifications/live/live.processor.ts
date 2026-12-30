@@ -1,12 +1,9 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { type Job, UnrecoverableError } from 'bullmq';
-import {
-  LIVE_QUEUE,
-  TRANSACTION,
-  transactionJob,
-} from 'libs/contracts/notifications';
-import { NotificationsGateway } from '../gateways/notifications.gateway';
+import { LIVE_QUEUE } from 'libs/queues/queue.names';
+import { TRANSACTION, transactionJob } from '../notification.jobs';
+import { NotificationsGateway } from './notifications.gateway';
 
 /** Pushes queued events. Someone who is offline sees them in their history. */
 @Processor(LIVE_QUEUE, { concurrency: 20 })

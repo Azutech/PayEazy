@@ -1,11 +1,10 @@
-import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { requireEnv } from 'libs/common/env';
 import { HealthController } from 'libs/common/health.controller';
-import { queueOptions } from 'libs/common/queue';
+import { MailModule } from 'libs/notifications/mail/mail.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { MailDirectoryService } from './modules/auth/services/mail-directory.service';
 import { DatabaseModule } from './infrastructure/database/database.module';
-import { MailModule } from './modules/mail/mail.module';
 import { OutboxModule } from './modules/outbox/outbox.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -19,11 +18,10 @@ requireEnv(
 
 @Module({
   imports: [
-    BullModule.forRootAsync({ useFactory: queueOptions }),
     DatabaseModule,
     AuthModule,
     UsersModule,
-    MailModule,
+    MailModule.register(AuthModule, MailDirectoryService),
     OutboxModule,
   ],
   controllers: [HealthController],
