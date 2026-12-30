@@ -1,22 +1,18 @@
-import { Prisma } from '@wallet-bank/wallets-db';
 import type { TransactionView } from 'libs/contracts/transfers';
 import { formatMoney } from '../common/money';
+import type { LedgerLine } from './ledger.repository';
 
-export type EntryWithDetails = Prisma.LedgerEntryGetPayload<{
-  include: { transaction: true; account: true };
-}>;
-
-export function transactionView(entry: EntryWithDetails): TransactionView {
-  const { transaction, account } = entry;
+export function transactionView(line: LedgerLine): TransactionView {
+  const { transaction, account } = line;
   return {
-    id: String(entry.id),
+    id: String(line.id),
     reference: transaction.reference,
     type: transaction.type,
-    amount: formatMoney(entry.amount, account.type),
+    amount: formatMoney(line.amount, account.type),
     currency: account.currency,
-    balanceAfter: formatMoney(entry.balanceAfter, account.type),
-    counterpartyName: entry.counterpartyName,
+    balanceAfter: formatMoney(line.balanceAfter, account.type),
+    counterpartyName: line.counterpartyName,
     narration: transaction.narration,
-    createdAt: entry.createdAt.toISOString(),
+    createdAt: line.createdAt.toISOString(),
   };
 }

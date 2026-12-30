@@ -4,7 +4,7 @@ import { compare, hash } from 'bcrypt';
 import { rpcError } from 'libs/common/errors';
 import type { RequestOf } from 'libs/contracts/message';
 import type { walletMessages } from 'libs/contracts/wallets';
-import { PrismaService } from '../database/prisma.service';
+import { PinsRepository } from './pins.repository';
 
 const MAX_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60_000;
@@ -13,71 +13,45 @@ type SetPinRequest = RequestOf<typeof walletMessages.setPin>;
 
 @Injectable()
 export class PinService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly pins: PinsRepository) {}
 
   async set({ userId, pin, currentPin = '' }: SetPinRequest): Promise<void> {
-    const wallet = await this.prisma.wallet.findUnique({ where: { userId } });
+    const wallet = await this.pins.findWallet(userId);
     if (!wallet) throw rpcError(status.NOT_FOUND, 'Wallet not found');
     if (wallet.pinHash) await this.verify(wallet.id, currentPin);
-    const updated = await this.prisma.wallet.updateMany({
-      // Matching the old hash stops two first-time requests both winning.
-      where: { id: wallet.id, pinHash: wallet.pinHash },
-      data: { pinHash: await hash(pin, 12) },
-    });
-    if (updated.count === 0) {
+    const newHash = await hash(pin, 12);
+    if (!(await this.pins.replace(wallet.id, wallet.pinHash, newHash))) {
       throw rpcError(status.ABORTED, 'Your PIN was just changed. Try again.');
     }
   }
 
   async verify(walletId: string, pin: string): Promise<void> {
-    await this.prisma.wallet.updateMany({
-      where: { id: walletId, pinLockedUntil: { lte: new Date() } },
-      data: { pinAttempts: 0, pinLockedUntil: null },
-    });
+    await this.pins.unlockIfDue(walletId);
     // Count the attempt before comparing, so parallel guesses cannot slip past.
-    const claimed = await this.prisma.wallet.updateMany({
-      where: { id: walletId, pinAttempts: { lt: MAX_ATTEMPTS } },
-      data: { pinAttempts: { increment: 1 } },
-    });
-    if (claimed.count === 0) {
+    if (!(await this.pins.claimAttempt(walletId, MAX_ATTEMPTS))) {
       await this.lockIfSpent(walletId);
       throw rpcError(
         status.RESOURCE_EXHAUSTED,
         'Too many wrong PINs. Try again in 15 minutes.',
       );
     }
-    const wallet = await this.prisma.wallet.findUniqueOrThrow({
-      where: { id: walletId },
-    });
-    if (!wallet.pinHash) {
-      await this.reset(walletId);
+    const pinHash = await this.pins.findHash(walletId);
+    if (!pinHash) {
+      await this.pins.resetAttempts(walletId);
       throw rpcError(
         status.FAILED_PRECONDITION,
         'Set a transaction PIN before you send money',
       );
     }
-    if (!(await compare(pin, wallet.pinHash))) {
+    if (!(await compare(pin, pinHash))) {
       await this.lockIfSpent(walletId);
       throw rpcError(status.PERMISSION_DENIED, 'Incorrect PIN');
     }
-    await this.reset(walletId);
+    await this.pins.resetAttempts(walletId);
   }
 
-  private reset(walletId: string) {
-    return this.prisma.wallet.updateMany({
-      where: { id: walletId, pinLockedUntil: null },
-      data: { pinAttempts: 0 },
-    });
-  }
-
-  private lockIfSpent(walletId: string) {
-    return this.prisma.wallet.updateMany({
-      where: {
-        id: walletId,
-        pinAttempts: { gte: MAX_ATTEMPTS },
-        pinLockedUntil: null,
-      },
-      data: { pinLockedUntil: new Date(Date.now() + LOCK_MS) },
-    });
+  private lockIfSpent(walletId: string): Promise<void> {
+    const until = new Date(Date.now() + LOCK_MS);
+    return this.pins.lockIfSpent(walletId, MAX_ATTEMPTS, until);
   }
 }

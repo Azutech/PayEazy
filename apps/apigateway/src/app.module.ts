@@ -6,7 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { ClientsProvider } from './common/clients';
 import { RpcExceptionFilter } from './common/rpc-exception.filter';
 import { DashboardModule } from './dashboard/dashboard.module';
-import { GatewayHealthController } from './health/health.controller';
+import { HealthModule } from './health/health.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { TransfersModule } from './transfers/transfers.module';
 import { WalletsModule } from './wallets/wallets.module';
@@ -29,8 +29,8 @@ requireEnv(
     WalletsModule,
     TransfersModule,
     NotificationsModule,
+    HealthModule,
   ],
-  controllers: [GatewayHealthController],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_FILTER, useClass: RpcExceptionFilter },

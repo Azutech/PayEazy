@@ -1,11 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { stopCleanly } from 'libs/common/shutdown';
 import { AppModule } from './app.module';
 import { listen } from './listen';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  app.enableShutdownHooks();
+  stopCleanly(app);
   await listen(app);
   new Logger('Wallets').log('Listening on gRPC and Redis');
 }

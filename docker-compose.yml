@@ -13,7 +13,10 @@ x-service: &service
     REDIS_URL: redis://:redis@redis:6379
     JWT_SECRET: ${JWT_SECRET:?set it in .env}
     INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set it in .env}
-    SMTP_URL: ${SMTP_URL:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASS: ${SMTP_PASS:-}
     MAIL_FROM: ${MAIL_FROM:-}
     CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     ALLOW_TEST_FUNDING: ${ALLOW_TEST_FUNDING:-false}

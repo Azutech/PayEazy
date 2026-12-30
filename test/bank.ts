@@ -1,5 +1,3 @@
-// First: loaded after other Nest packages, core silently omits WebSockets.
-import '@nestjs/core';
 import { randomUUID } from 'crypto';
 import type { Server } from 'http';
 import type { INestApplication, INestMicroservice } from '@nestjs/common';
@@ -8,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { AppModule } from 'apps/apigateway/src/app.module';
 import { configure } from 'apps/apigateway/src/configure';
-import { UsersModule } from 'apps/users/src/app.module';
+import { AppModule as UsersModule } from 'apps/users/src/app.module';
 import { type Mail, Mailer } from 'apps/users/src/mail/mailer';
 import { AppModule as WalletsModule } from 'apps/wallets/src/app.module';
 import { listen } from 'apps/wallets/src/listen';

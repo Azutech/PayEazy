@@ -9,7 +9,7 @@ import {
   verificationCodeJob,
 } from 'libs/contracts/notifications';
 import { VerificationService } from '../auth/verification.service';
-import { PrismaService } from '../database/prisma.service';
+import { UsersRepository } from '../users/users.repository';
 import { type Mail, Mailer } from './mailer';
 import { transactionMail, verificationMail } from './templates';
 
@@ -19,7 +19,7 @@ export class MailProcessor extends WorkerHost {
   private readonly logger = new Logger(MailProcessor.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly users: UsersRepository,
     private readonly mailer: Mailer,
     private readonly verification: VerificationService,
   ) {
@@ -61,22 +61,18 @@ export class MailProcessor extends WorkerHost {
     switch (job.name) {
       case VERIFICATION_CODE: {
         const { userId } = verificationCodeJob.parse(job.data);
-        const user = await this.findUser(userId);
+        const user = await this.users.findById(userId);
         if (!user || user.emailVerifiedAt) return null;
         const code = await this.verification.issueCode(userId);
         return { to: user.email, ...verificationMail(code) };
       }
       case TRANSACTION: {
         const { userId, transaction } = transactionJob.parse(job.data);
-        const user = await this.findUser(userId);
+        const user = await this.users.findById(userId);
         return user && { to: user.email, ...transactionMail(transaction) };
       }
       default:
         throw new UnrecoverableError(`Unknown mail job ${job.name}`);
     }
-  }
-
-  private findUser(id: string) {
-    return this.prisma.user.findUnique({ where: { id } });
   }
 }

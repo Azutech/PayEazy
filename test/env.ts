@@ -1,4 +1,6 @@
 // Runs before each test file, because the apps read these when imported.
+// First: loaded after other Nest packages, core silently omits WebSockets.
+import '@nestjs/core';
 import { TEST_REDIS_PORT, testDb } from './servers';
 
 // Files run in parallel, so each gets its own databases, ports and

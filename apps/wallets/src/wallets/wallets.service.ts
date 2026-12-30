@@ -1,7 +1,6 @@
 import { randomInt } from 'crypto';
 import { status } from '@grpc/grpc-js';
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@wallet-bank/wallets-db';
 import { rpcError } from 'libs/common/errors';
 import type { RequestOf } from 'libs/contracts/message';
 import type {
@@ -9,71 +8,46 @@ import type {
   walletMessages,
   WalletView,
 } from 'libs/contracts/wallets';
-import { PrismaService } from '../database/prisma.service';
 import { formatMoney } from '../common/money';
-
-const include = {
-  accounts: { orderBy: { type: 'desc' } }, // FIAT before CRYPTO
-} satisfies Prisma.WalletInclude;
-
-type WalletWithAccounts = Prisma.WalletGetPayload<{ include: typeof include }>;
+import {
+  WalletsRepository,
+  type WalletWithAccounts,
+} from './wallets.repository';
 
 /** Ten digits starting 30. Internal to this bank, not a NUBAN. */
 const newAccountNumber = () => `30${String(randomInt(1e8)).padStart(8, '0')}`;
 
 @Injectable()
 export class WalletsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly wallets: WalletsRepository) {}
 
   /** Safe to repeat: the outbox delivers at least once. */
   async provision(
     request: RequestOf<typeof walletMessages.provision>,
   ): Promise<WalletView> {
     for (let attempt = 0; attempt < 5; attempt++) {
-      const existing = await this.find(request.userId);
-      if (existing) return this.view(existing);
-      try {
-        const wallet = await this.prisma.wallet.create({
-          data: {
-            userId: request.userId,
-            holderName: request.holderName || 'Account holder',
-            accounts: {
-              create: [
-                {
-                  type: 'FIAT',
-                  currency: 'NGN',
-                  accountNumber: newAccountNumber(),
-                },
-                { type: 'CRYPTO', currency: 'ETH' },
-              ],
-            },
-          },
-          include,
-        });
-        return this.view(wallet);
-      } catch (error) {
-        // Someone else created it, or the account number is taken: look again.
-        const duplicate =
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === 'P2002';
-        if (!duplicate) throw error;
-      }
+      const wallet =
+        (await this.wallets.findByUser(request.userId)) ??
+        (await this.wallets.create(
+          request.userId,
+          request.holderName || 'Account holder',
+          newAccountNumber(),
+        ));
+      if (wallet) return this.view(wallet);
+      // Someone else just created it, or the number is taken: look again.
     }
     throw rpcError(status.UNAVAILABLE, 'Could not create the wallet. Retry.');
   }
 
   async get(userId: string): Promise<WalletView> {
-    const wallet = await this.find(userId);
+    const wallet = await this.wallets.findByUser(userId);
     if (!wallet) throw rpcError(status.NOT_FOUND, 'Wallet not found');
     return this.view(wallet);
   }
 
   async resolve(accountNumber: string): Promise<ResolvedAccount> {
-    const account = await this.prisma.account.findUnique({
-      where: { accountNumber },
-      include: { wallet: true },
-    });
-    if (!account?.wallet) {
+    const account = await this.wallets.findAccount(accountNumber);
+    if (!account) {
       throw rpcError(status.NOT_FOUND, 'No account has that number');
     }
     return {
@@ -81,10 +55,6 @@ export class WalletsService {
       holderName: account.wallet.holderName,
       currency: account.currency,
     };
-  }
-
-  private find(userId: string) {
-    return this.prisma.wallet.findUnique({ where: { userId }, include });
   }
 
   private view(wallet: WalletWithAccounts): WalletView {

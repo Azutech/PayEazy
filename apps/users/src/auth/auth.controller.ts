@@ -14,11 +14,6 @@ import {
   type VerificationRequest,
   verificationSchema,
 } from 'libs/contracts/auth';
-import {
-  type OwnerRequest,
-  ownerSchema,
-  type UserProfile,
-} from 'libs/contracts/dashboard';
 import type { Acknowledgement } from 'libs/contracts/message';
 import { AuthService } from './auth.service';
 import { SessionService } from './session.service';
@@ -76,12 +71,5 @@ export class AuthController {
   ): Promise<Acknowledgement> {
     await this.sessions.end(data.refreshToken);
     return { message: 'Signed out' };
-  }
-
-  @GrpcMethod('UserService', 'Profile')
-  profile(
-    @Payload(new ZodPipe(ownerSchema)) data: OwnerRequest,
-  ): Promise<UserProfile> {
-    return this.authService.profile(data.userId);
   }
 }

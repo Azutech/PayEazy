@@ -7,12 +7,15 @@ browser ── HTTP ──> apigateway ── gRPC: auth, dashboard ──> user
                         │  └───── gRPC: dashboard ────────> wallets ──> wallets database
                         └──────── Redis: everything else ─────^
                                     users ── Redis: create wallet ──^
+
+wallets ── queue: live ──> apigateway ── WebSocket ──> browser
+wallets ── queue: mail ──> users ── SMTP ──> inbox
 ```
 
 | Service | Owns | Calls |
 | --- | --- | --- |
-| `apigateway` | HTTP, access-token checks, rate limits | users, wallets |
-| `users` | Accounts, passwords, email verification, sessions | wallets, through its outbox |
+| `apigateway` | HTTP, WebSockets, access-token checks, rate limits | users, wallets |
+| `users` | Accounts, passwords, email verification, sessions, sending mail | wallets, through its outbox |
 | `wallets` | Wallets, transaction PINs, transfers, the ledger | nothing |
 
 No service reads another's database.
@@ -20,11 +23,19 @@ No service reads another's database.
 ## Where things are
 
 ```
-apps/<service>/src/<feature>/   controller, service and module of one feature
+apps/<service>/src/<feature>/
+  <feature>.controller.ts       receives requests or messages, checks them
+  <feature>.service.ts          business rules
+  <feature>.repository.ts       database queries, and nothing else
+  <feature>.module.ts           wires the feature together
+  <feature>.processor.ts        works through a queue, where there is one
+apps/<service>/src/database/    the database connection
 libs/contracts/                 what services say to each other: Zod schemas,
-                                Redis message names, gRPC .proto files
-libs/common/                    transports, errors, environment
+                                message and job names, gRPC .proto files
+libs/common/                    transports, queues, errors, environment
 ```
+
+Only repositories may query the database; `npm run lint` fails otherwise. The gateway has no database, so its features have no service or repository.
 
 To add a wallet call: define it in `libs/contracts`, handle it in `apps/wallets` with `@MessagePattern`, and send it from the gateway with `redisCall`. The schema checks it at both ends.
 
@@ -40,7 +51,7 @@ That starts Postgres, applies migrations, and runs all three services, restartin
 
 To run one service on its own, use `npm run dev:infra` and then, for example, `npm run start:users`. Set `REDIS_URL` in `.env` first (it prints the value). Or run everything in Docker with `docker compose up --build`.
 
-Verification codes are printed in the `users` log until you set `SMTP_URL`.
+Mail is printed in the `users` log until you set `SMTP_HOST`. Once you do, it is really sent, so sign up with addresses you own.
 To give an account test money (needs `ALLOW_TEST_FUNDING=true` and `REDIS_URL` set):
 
 ```bash
@@ -52,6 +63,29 @@ npm run fund -- 3012345678 50000.00
 Nest's Redis transport is pub/sub, so [libs/common/redis.ts](libs/common/redis.ts) adds what transfers need: one running copy of `wallets` claims each request, and requests older than 5 seconds are dropped. Messages are not stored. If `wallets` is down, callers get a 503 and can retry with the same `Idempotency-Key`; new wallets are retried by the outbox.
 
 Anyone who can connect to Redis can send wallet requests and read PINs in transit. Give it a password, use `rediss://` off your own machine, and give each environment its own `REDIS_NAMESPACE`.
+
+## Notifications
+
+Both kinds go through [BullMQ](https://docs.bullmq.io), so a slow mail server or a restart does not hold up or fail a transfer.
+
+| Queue | Worked by | Jobs |
+| --- | --- | --- |
+| `mail` | `users` | verification codes, transaction alerts |
+| `live` | `apigateway` | transaction events for open sockets |
+
+A failed job is tried 10 times over about 40 minutes, then kept for 7 days. An email can arrive twice if a worker stops just after sending it. A notification is lost if `wallets` stops in the instant between saving a transfer and queueing it; the transfer itself is safe and in the customer's history.
+
+To listen from a browser, with `socket.io-client`:
+
+```js
+const socket = io('http://localhost:40041', {
+  transports: ['websocket'],
+  auth: (send) => send({ token: currentAccessToken() }),
+});
+socket.on('transaction', ({ amount, currency, counterpartyName }) => {});
+```
+
+`amount` is negative for money sent. The socket closes when its access token expires, and the client reconnects by itself, so `currentAccessToken` must return a fresh one. Events missed while offline are not replayed: load `/api/transactions` after connecting.
 
 ## API
 
