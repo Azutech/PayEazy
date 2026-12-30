@@ -23,16 +23,26 @@ No service reads another's database.
 ## Where things are
 
 ```
-apps/<service>/src/<feature>/
-  <feature>.controller.ts       receives requests or messages, checks them
-  <feature>.service.ts          business rules
-  <feature>.repository.ts       database queries, and nothing else
-  <feature>.module.ts           wires the feature together
-  <feature>.processor.ts        works through a queue, where there is one
-apps/<service>/src/database/    the database connection
-libs/contracts/                 what services say to each other: Zod schemas,
-                                message and job names, gRPC .proto files
-libs/common/                    transports, queues, errors, environment
+apps/<service>/src/
+  main.ts                 starts the service
+  app.setup.ts            settings shared with the tests, where needed
+  app.module.ts           lists the features
+  modules/<feature>/
+    <feature>.module.ts   wires the feature together
+    controllers/          receive requests or messages, and check them
+    services/             business rules
+    repositories/         database queries, and nothing else
+    processors/           work through a queue
+    guards/, gateways/, mappers/, templates/   only where needed
+  infrastructure/         database, clients of other services, WebSockets
+  common/                 helpers shared by this service's features
+
+libs/contracts/           what services say to each other: Zod schemas,
+                          message and job names, gRPC .proto files
+libs/common/              transports, queues, errors, environment
+prisma/<service>/         schema, migrations and Prisma settings
+docker/                   image and local stack
+scripts/, test/           development commands, end-to-end tests
 ```
 
 Only repositories may query the database; `npm run lint` fails otherwise. The gateway has no database, so its features have no service or repository.
@@ -49,7 +59,7 @@ npm run dev
 
 That starts Postgres, applies migrations, and runs all three services, restarting them as you edit. It also starts Redis if `REDIS_URL` is empty; the first time, that takes about a minute. It never starts or migrates a database that is not on your machine.
 
-To run one service on its own, use `npm run dev:infra` and then, for example, `npm run start:users`. Set `REDIS_URL` in `.env` first (it prints the value). Or run everything in Docker with `docker compose up --build`.
+To run one service on its own, use `npm run dev:infra` and then, for example, `npm run start:users`. Set `REDIS_URL` in `.env` first (it prints the value). Or run everything in Docker with `npm run docker:up`.
 
 Mail is printed in the `users` log until you set `SMTP_HOST`. Once you do, it is really sent, so sign up with addresses you own.
 To give an account test money (needs `ALLOW_TEST_FUNDING=true` and `REDIS_URL` set):

@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import { env } from 'libs/common/env';
 import { stopCleanly } from 'libs/common/shutdown';
 import { AppModule } from './app.module';
-import { configure } from './configure';
+import { configure } from './app.setup';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);

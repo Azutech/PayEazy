@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { stopCleanly } from 'libs/common/shutdown';
 import { AppModule } from './app.module';
-import { listen } from './listen';
+import { listen } from './app.setup';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);

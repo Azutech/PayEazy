@@ -3,9 +3,9 @@ import { Module } from '@nestjs/common';
 import { requireEnv } from 'libs/common/env';
 import { HealthController } from 'libs/common/health.controller';
 import { queueOptions } from 'libs/common/queue';
-import { DatabaseModule } from './database/database.module';
-import { TransfersModule } from './transfers/transfers.module';
-import { WalletsModule } from './wallets/wallets.module';
+import { DatabaseModule } from './infrastructure/database/database.module';
+import { TransfersModule } from './modules/transfers/transfers.module';
+import { WalletsModule } from './modules/wallets/wallets.module';
 
 requireEnv(
   'WALLETS_DATABASE_URL',

@@ -3,11 +3,11 @@ import { Module } from '@nestjs/common';
 import { requireEnv } from 'libs/common/env';
 import { HealthController } from 'libs/common/health.controller';
 import { queueOptions } from 'libs/common/queue';
-import { AuthModule } from './auth/auth.module';
-import { DatabaseModule } from './database/database.module';
-import { MailModule } from './mail/mail.module';
-import { OutboxModule } from './outbox/outbox.module';
-import { UsersModule } from './users/users.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { DatabaseModule } from './infrastructure/database/database.module';
+import { MailModule } from './modules/mail/mail.module';
+import { OutboxModule } from './modules/outbox/outbox.module';
+import { UsersModule } from './modules/users/users.module';
 
 requireEnv(
   'USERS_DATABASE_URL',

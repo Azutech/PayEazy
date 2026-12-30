@@ -23,7 +23,13 @@ export async function migrated(name: string, service: 'users' | 'wallets') {
   await query('postgres', `CREATE DATABASE "${name}"`);
   execFileSync(
     'npx',
-    ['prisma', 'migrate', 'deploy', '--config', `prisma.${service}.config.ts`],
+    [
+      'prisma',
+      'migrate',
+      'deploy',
+      '--config',
+      `prisma/${service}/prisma.config.ts`,
+    ],
     {
       env: {
         ...process.env,

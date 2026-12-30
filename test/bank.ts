@@ -5,11 +5,14 @@ import { ClientRedis } from '@nestjs/microservices';
 import { Test } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { AppModule } from 'apps/apigateway/src/app.module';
-import { configure } from 'apps/apigateway/src/configure';
+import { configure } from 'apps/apigateway/src/app.setup';
 import { AppModule as UsersModule } from 'apps/users/src/app.module';
-import { type Mail, Mailer } from 'apps/users/src/mail/mailer';
+import {
+  type Mail,
+  MailerService,
+} from 'apps/users/src/modules/mail/services/mailer.service';
 import { AppModule as WalletsModule } from 'apps/wallets/src/app.module';
-import { listen } from 'apps/wallets/src/listen';
+import { listen } from 'apps/wallets/src/app.setup';
 import { grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
 import { redisCall, redisClient } from 'libs/common/redis';
 import type { Session } from 'libs/contracts/auth';
@@ -71,7 +74,7 @@ export function useBank() {
     const usersModule = await Test.createTestingModule({
       imports: [UsersModule],
     })
-      .overrideProvider(Mailer)
+      .overrideProvider(MailerService)
       .useValue({
         send: (mail: Mail) => {
           if (mailFailures-- > 0) return Promise.reject(new Error('Mail down'));

@@ -2,14 +2,14 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { requireEnv } from 'libs/common/env';
-import { AuthModule } from './auth/auth.module';
-import { ClientsProvider } from './common/clients';
-import { RpcExceptionFilter } from './common/rpc-exception.filter';
-import { DashboardModule } from './dashboard/dashboard.module';
-import { HealthModule } from './health/health.module';
-import { NotificationsModule } from './notifications/notifications.module';
-import { TransfersModule } from './transfers/transfers.module';
-import { WalletsModule } from './wallets/wallets.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { ClientsProvider } from './infrastructure/clients/clients.module';
+import { RpcExceptionFilter } from './common/filters/rpc-exception.filter';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { HealthModule } from './modules/health/health.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { TransfersModule } from './modules/transfers/transfers.module';
+import { WalletsModule } from './modules/wallets/wallets.module';
 
 requireEnv(
   'APIGATEWAY_PORT',
