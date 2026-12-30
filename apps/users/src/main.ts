@@ -1,32 +1,22 @@
-import { NestFactory } from '@nestjs/core';
-import { MicroserviceOptions, Transport } from '@nestjs/microservices';
-import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { env } from 'libs/common/env';
+import { grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
 import { UsersModule } from './app.module';
-import { UserProtoPath } from 'libs/common/grpc-path';
 
 async function bootstrap() {
-  const appContext = await NestFactory.createApplicationContext(UsersModule);
-  const configService = appContext.get(ConfigService);
-
-  const port = configService.get<string>('USER_PORT') as string;
-  const logger = new Logger('Bootstrap');
-
-  const app = await NestFactory.createMicroservice<MicroserviceOptions>(
+  const url = env('USERS_GRPC_BIND');
+  const app = await NestFactory.createMicroservice(
     UsersModule,
-    {
-      transport: Transport.GRPC,
-      options: {
-        package: 'user',
-        protoPath: UserProtoPath('user'),
-        url: `0.0.0.0:${port}`,
-      },
-    },
+    grpcOptions('user', url),
   );
-
-  await appContext.close();
+  app.useGlobalGuards(new InternalAuthGuard());
+  app.enableShutdownHooks();
   await app.listen();
-
-  logger.log(`User Microservice is listening on port ${port}`);
+  new Logger('Users').log(`gRPC listening on ${url}`);
 }
-bootstrap();
+
+bootstrap().catch((error) => {
+  new Logger('Users').error(error);
+  process.exit(1);
+});

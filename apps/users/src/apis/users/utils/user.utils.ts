@@ -1,21 +1,16 @@
 import { randomInt } from 'crypto';
-import moment from 'moment';
 
-export function validatePassword(password: string) {
-  const regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{12,}$/;
-  return regex.test(password);
+/** bcrypt ignores everything after 72 bytes, so longer passwords are refused. */
+export function validatePassword(password: string): boolean {
+  return (
+    /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{12,}$/s.test(password) &&
+    Buffer.byteLength(password) <= 72
+  );
 }
 
-/**
- * Generate secure 6-digit code (100000 – 999999)
- */
-export const generateSecureCode = (): number => {
-  return randomInt(100_000, 999_999); // 6-digit
-};
+/** Six digits, 100000 to 999999. */
+export const generateSecureCode = (): string =>
+  String(randomInt(100_000, 1_000_000));
 
-/**
- * 15 minutes from now
- */
-export const getExpiresAt = (): Date => {
-  return moment().add(15, 'minutes').toDate();
-};
+export const normalizeEmail = (email: string): string =>
+  email.trim().toLowerCase();

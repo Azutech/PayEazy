@@ -1,0 +1,198 @@
+import { randomUUID } from 'crypto';
+import type { Server } from 'http';
+import type { INestApplication, INestMicroservice } from '@nestjs/common';
+import { ClientGrpcProxy } from '@nestjs/microservices';
+import { Test } from '@nestjs/testing';
+import { ThrottlerStorage } from '@nestjs/throttler';
+import { AppModule } from 'apps/apigateway/src/app.module';
+import { UsersModule } from 'apps/users/src/app.module';
+import { Mailer } from 'apps/users/src/mail/mailer';
+import { WalletsModule } from 'apps/wallets/src/app.module';
+import type {
+  Session,
+  UserProfile,
+  WalletServiceClient,
+  WalletView,
+} from 'libs/common/contracts';
+import { grpcCall, grpcOptions, InternalAuthGuard } from 'libs/common/grpc';
+import request from 'supertest';
+import { migrated } from './database';
+import { USERS_DB, WALLETS_DB } from './env';
+
+export const PASSWORD = 'Str0ng!Passw0rd';
+export const PIN = '4821';
+
+/** Starts all three services, on their own databases and ports, for one file. */
+export function useBank() {
+  let gateway: INestApplication<Server>;
+  let users: INestMicroservice;
+  let wallets: INestMicroservice;
+  let walletClient: ClientGrpcProxy;
+  let walletService: WalletServiceClient;
+  const codes = new Map<string, string>();
+  let phone = 8030000000;
+
+  const startWallets = async () => {
+    const module = await Test.createTestingModule({
+      imports: [WalletsModule],
+    }).compile();
+    wallets = module.createNestMicroservice(
+      grpcOptions('wallet', process.env.WALLETS_GRPC_BIND!),
+    );
+    wallets.useGlobalGuards(new InternalAuthGuard());
+    await wallets.listen();
+  };
+
+  beforeAll(async () => {
+    await Promise.all([
+      migrated(USERS_DB, 'users'),
+      migrated(WALLETS_DB, 'wallets'),
+    ]);
+
+    await startWallets();
+    const usersModule = await Test.createTestingModule({
+      imports: [UsersModule],
+    })
+      .overrideProvider(Mailer)
+      .useValue({
+        sendVerificationCode: (email: string, code: string) => {
+          codes.set(email, code);
+          return Promise.resolve();
+        },
+      })
+      .compile();
+    users = usersModule.createNestMicroservice(
+      grpcOptions('user', process.env.USERS_GRPC_BIND!),
+    );
+    users.useGlobalGuards(new InternalAuthGuard());
+    await users.listen();
+
+    const gatewayModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      // These tests call far faster than the limits allow.
+      .overrideProvider(ThrottlerStorage)
+      .useValue({
+        increment: () =>
+          Promise.resolve({
+            totalHits: 1,
+            timeToExpire: 1,
+            isBlocked: false,
+            timeToBlockExpire: 0,
+          }),
+      })
+      .compile();
+    gateway = gatewayModule.createNestApplication();
+    gateway.setGlobalPrefix('api');
+    await gateway.init();
+
+    walletClient = new ClientGrpcProxy(
+      grpcOptions('wallet', process.env.WALLETS_GRPC_URL!).options,
+    );
+    walletService = walletClient.getService('WalletService');
+  }, 90_000);
+
+  afterAll(async () => {
+    walletClient?.close();
+    await gateway?.close();
+    await users?.close();
+    await wallets?.close();
+  });
+
+  const api = () => request(gateway.getHttpServer());
+  const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  const signUp = async (name: string) => {
+    const email = `${name.toLowerCase()}-${randomUUID().slice(0, 8)}@example.test`;
+    const phoneNumber = `0${phone++}`;
+    await api()
+      .post('/api/users/register')
+      .send({
+        firstName: name,
+        lastName: 'Test',
+        email,
+        phoneNumber,
+        password: PASSWORD,
+      })
+      .expect(201);
+    return { email, phoneNumber };
+  };
+
+  const login = async (email: string, password = PASSWORD) =>
+    api().post('/api/users/login').send({ email, password });
+
+  const verifiedUser = async (name: string) => {
+    const { email, phoneNumber } = await signUp(name);
+    await api()
+      .post('/api/users/verification')
+      .send({ email, code: codes.get(email) })
+      .expect(200);
+    const session = (await login(email)).body as Session;
+    return { email, phoneNumber, ...session };
+  };
+
+  const dashboard = async (token: string) => {
+    for (let i = 0; i < 50; i++) {
+      const res = await api()
+        .get('/api/users/dashboard')
+        .set(bearer(token))
+        .expect(200);
+      const body = res.body as { user: UserProfile; wallet: WalletView | null };
+      if (body.wallet) return { user: body.user, wallet: body.wallet };
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    throw new Error('Wallet was never provisioned');
+  };
+
+  const customer = async (name: string, funds?: string) => {
+    const user = await verifiedUser(name);
+    const { wallet } = await dashboard(user.accessToken);
+    const { accountNumber } = wallet.accounts[0];
+    if (funds) {
+      await grpcCall(walletService.fundTestAccount, {
+        accountNumber,
+        amount: funds,
+        idempotencyKey: randomUUID(),
+      });
+      await api()
+        .put('/api/wallet/pin')
+        .set(bearer(user.accessToken))
+        .send({ pin: PIN })
+        .expect(200);
+    }
+    return { ...user, accountNumber };
+  };
+
+  const balance = async (token: string) =>
+    (await dashboard(token)).wallet.accounts[0].balance;
+
+  const transfer = (
+    token: string,
+    toAccountNumber: string,
+    amount: unknown,
+    { key = randomUUID() as string, pin = PIN } = {},
+  ) =>
+    api()
+      .post('/api/transfers')
+      .set(bearer(token))
+      .set('Idempotency-Key', key)
+      .send({ toAccountNumber, amount, pin, narration: 'Lunch' });
+
+  const stopWallets = () => wallets.close();
+
+  return {
+    api,
+    bearer,
+    signUp,
+    login,
+    verifiedUser,
+    dashboard,
+    customer,
+    balance,
+    transfer,
+    startWallets,
+    codes,
+    stopWallets,
+    walletService: () => walletService,
+  };
+}

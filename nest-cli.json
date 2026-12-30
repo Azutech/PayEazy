@@ -5,47 +5,31 @@
   "root": "apps/apigateway",
   "sourceRoot": "apps/apigateway/src",
   "compilerOptions": {
-    "deleteOutDir": true,
     "webpack": true,
     "webpackConfigPath": "webpack.config.js",
     "tsConfigPath": "apps/apigateway/tsconfig.app.json"
   },
   "projects": {
-    "users": {
-      "type": "application",
-      "root": "apps/users",
-      "entryFile": "main",
-      "sourceRoot": "apps/users/src",
-      "compilerOptions": {
-        "webpack": true,
-        "webpackConfigPath": "webpack.config.js",
-        "tsConfigPath": "apps/users/tsconfig.app.json",
-        "assets": [
-          {
-            "include": "../../libs/proto/*.proto",
-            "outDir": "dist/apps/users",
-            "watchAssets": true
-          }
-        ]
-      }
-    },
     "apigateway": {
       "type": "application",
       "root": "apps/apigateway",
       "entryFile": "main",
       "sourceRoot": "apps/apigateway/src",
-      "compilerOptions": {
-        "webpack": true,
-        "webpackConfigPath": "webpack.config.js",
-        "tsConfigPath": "apps/apigateway/tsconfig.app.json",
-        "assets": [
-          {
-            "include": "../../libs/proto/*.proto",
-            "outDir": "dist/apps/apigateway",
-            "watchAssets": true
-          }
-        ]
-      }
+      "compilerOptions": { "tsConfigPath": "apps/apigateway/tsconfig.app.json" }
+    },
+    "users": {
+      "type": "application",
+      "root": "apps/users",
+      "entryFile": "main",
+      "sourceRoot": "apps/users/src",
+      "compilerOptions": { "tsConfigPath": "apps/users/tsconfig.app.json" }
+    },
+    "wallets": {
+      "type": "application",
+      "root": "apps/wallets",
+      "entryFile": "main",
+      "sourceRoot": "apps/wallets/src",
+      "compilerOptions": { "tsConfigPath": "apps/wallets/tsconfig.app.json" }
     }
   }
 }

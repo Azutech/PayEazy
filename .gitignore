@@ -70,3 +70,6 @@ generated/
 query_compiler_fast_bg*
 wasm-edge-light-loader.mjs
 wasm-worker-loader.mjs
+
+# Local database (npm run dev:db)
+.data/

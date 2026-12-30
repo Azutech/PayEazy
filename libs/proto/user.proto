@@ -2,40 +2,44 @@ syntax = "proto3";
 
 package user;
 
-
+// Owns identity: accounts, credentials, email verification and sessions.
 service UserService {
-  rpc Register (RegisterRequest) returns (RegisterResponse);
-  rpc Login (LoginRequest) returns (LoginResponse);
-  rpc ResendVerification (ResendVerificationRequest) returns (ResendVerificationResponse);
-  rpc Verification (VerificationRequest) returns (VerificationResponse);
-  rpc Dashboard (DashboardRequest) returns (DashboardResponse);
+  rpc Register (RegisterRequest) returns (MessageResponse);
+  rpc ResendVerification (ResendVerificationRequest) returns (MessageResponse);
+  rpc Verification (VerificationRequest) returns (MessageResponse);
+  rpc Login (LoginRequest) returns (SessionResponse);
+  rpc Refresh (RefreshRequest) returns (SessionResponse);
+  rpc Logout (RefreshRequest) returns (MessageResponse);
+  rpc Profile (ProfileRequest) returns (User);
 }
 
 message User {
-    string id = 1;
-    string name = 2;
-    string email = 3;
-    string password = 4;
-    string phoneNumber = 5;
-    string avatar = 6;
-    string dateOfBirth = 7;
-    string sex = 8;
-    string firstName = 9;
-    string lastName = 10;
-    string createdAt = 11;
-    string updatedAt = 12;
+  string id = 1;
+  string firstName = 2;
+  string lastName = 3;
+  string email = 4;
+  string phoneNumber = 5;
+}
+
+message MessageResponse {
+  string message = 1;
 }
 
 message RegisterRequest {
-  string email = 1;
-  string password = 2;
-  string phoneNumber = 3;
+  string firstName = 1;
+  string lastName = 2;
+  string email = 3;
+  string password = 4;
+  string phoneNumber = 5;
 }
 
-message RegisterResponse {
-    string message = 1;
-    User user = 2;
-    string token = 3; 
+message ResendVerificationRequest {
+  string email = 1;
+}
+
+message VerificationRequest {
+  string email = 1;
+  string code = 2;
 }
 
 message LoginRequest {
@@ -43,50 +47,17 @@ message LoginRequest {
   string password = 2;
 }
 
-message LoginResponse {
-  string message = 1;
-
+message RefreshRequest {
+  string refreshToken = 1;
 }
 
-message VerificationRequest {
-  int32 code = 1;
+message SessionResponse {
+  string accessToken = 1;
+  string refreshToken = 2;
+  // Seconds until accessToken expires.
+  int32 expiresIn = 3;
 }
 
-message VerificationResponse {
-  string message = 1;
-  User user = 2;
-}
-message ResendVerificationRequest {
-  string email = 1;
-}
-
-message ResendVerificationResponse {
-  string message = 1;
-  string token = 2; 
-  User user = 3;
-}
-
-message DashboardRequest {
+message ProfileRequest {
   string userId = 1;
-}
-
-message WalletAccount {
-  string id = 1;
-  string type = 2;
-  string currency = 3;
-  double balance = 4;
-}
-
-message DashboardData {
-  string id = 1;
-  string email = 2;
-  string phoneNumber = 3;
-  string avatar = 4;
-  string walletId = 5;
-  repeated WalletAccount wallets_accounts = 6;
-}
-
-message DashboardResponse {
-  string message = 1;
-  DashboardData data = 2;
 }

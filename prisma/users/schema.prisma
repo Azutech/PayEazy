@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../node_modules/@wallet-bank/users-db"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id              String    @id @default(uuid())
+  firstName       String?
+  lastName        String?
+  email           String    @unique // always lower case
+  password        String
+  dateOfBirth     DateTime?
+  age             Float?
+  sex             String?
+  avatar          String?
+  status          String?
+  phoneNumber     String    @unique // always E.164
+  isActive        Boolean   @default(false)
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+
+  kycProfile       KycProfile?
+  verificationCode VerificationCode?
+  refreshTokens    RefreshToken[]
+  legacyWallets    LegacyWallet[]
+}
+
+/// One live code per user. Only a keyed hash of the code is stored.
+model VerificationCode {
+  userId    String   @id
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Rotated on every use. Only a hash of the token is stored.
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Events for other services, written in the same transaction as the change.
+model OutboxEvent {
+  id          String    @id @default(uuid())
+  type        String
+  payload     Json
+  attempts    Int       @default(0)
+  lastError   String?
+  availableAt DateTime  @default(now())
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([processedAt, availableAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  userId    String?
+  userName  String?
+  subject   String?
+  role      String?
+  createdAt DateTime @default(now())
+}
+
+model KycProfile {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  level          Int       @default(0) // Tier system
+  status         String // pending | verified | rejected
+  nin            String?
+  bvn            String?
+  utilityBillUrl String?
+  selfieUrl      String?
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Not used. The wallet service owns wallets now. These two tables are kept so
+/// that no migration here drops data; remove them once you have checked them.
+model LegacyWallet {
+  id        String          @id @default(uuid())
+  userId    String          @unique
+  pinHash   String?
+  createdAt DateTime        @default(now())
+  user      User            @relation(fields: [userId], references: [id], map: "Wallets_userId_fkey")
+  accounts  LegacyAccount[]
+
+  @@map("Wallets")
+}
+
+model LegacyAccount {
+  id        String       @id @default(uuid())
+  walletId  String
+  type      String
+  currency  String
+  balance   Decimal      @default(0)
+  address   String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @default(now())
+  wallet    LegacyWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@map("Account")
+}

@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../node_modules/@wallet-bank/wallets-db"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Wallet {
+  id             String    @id @default(uuid())
+  userId         String    @unique // id in the users service; no foreign key across services
+  holderName     String
+  pinHash        String?
+  pinAttempts    Int       @default(0)
+  pinLockedUntil DateTime?
+  createdAt      DateTime  @default(now())
+
+  accounts Account[]
+}
+
+/// `balance` is a running total of this account's ledger entries. System
+/// accounts have no wallet and may go negative; customer accounts may not.
+model Account {
+  id            String   @id @default(uuid())
+  walletId      String?
+  isSystem      Boolean  @default(false)
+  type          String // FIAT | CRYPTO
+  currency      String
+  accountNumber String?  @unique
+  balance       Decimal  @default(0) @db.Decimal(38, 18)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+
+  wallet  Wallet?       @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  entries LedgerEntry[]
+
+  @@unique([walletId, currency])
+}
+
+model LedgerTransaction {
+  id             String   @id @default(uuid())
+  reference      String   @unique
+  type           String // TRANSFER | TEST_FUNDING
+  narration      String   @default("")
+  initiatorId    String
+  idempotencyKey String
+  requestHash    String
+  createdAt      DateTime @default(now())
+
+  entries LedgerEntry[]
+
+  @@unique([initiatorId, idempotencyKey])
+}
+
+/// Append-only. The entries of one transaction always sum to zero; the
+/// migration enforces both rules with triggers.
+model LedgerEntry {
+  id               BigInt   @id @default(autoincrement())
+  transactionId    String
+  accountId        String
+  amount           Decimal  @db.Decimal(38, 18)
+  balanceAfter     Decimal  @db.Decimal(38, 18)
+  counterpartyName String
+  createdAt        DateTime @default(now())
+
+  transaction LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account     Account           @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, id])
+  @@index([transactionId])
+}

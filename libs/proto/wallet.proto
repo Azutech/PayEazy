@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+package wallet;
+
+// Owns wallets, accounts and the double-entry ledger.
+// Amounts are decimal strings ("1500.00"), never floating point.
+service WalletService {
+  rpc ProvisionWallet (ProvisionWalletRequest) returns (Wallet);
+  rpc GetWallet (GetWalletRequest) returns (Wallet);
+  rpc SetPin (SetPinRequest) returns (SetPinResponse);
+  rpc ResolveAccount (ResolveAccountRequest) returns (ResolvedAccount);
+  rpc Transfer (TransferRequest) returns (Transaction);
+  rpc ListTransactions (ListTransactionsRequest) returns (ListTransactionsResponse);
+  // Test money. Refused unless ALLOW_TEST_FUNDING=true; not exposed by the gateway.
+  rpc FundTestAccount (FundTestAccountRequest) returns (Transaction);
+}
+
+message Account {
+  string id = 1;
+  string type = 2;
+  string currency = 3;
+  string balance = 4;
+  string accountNumber = 5;
+}
+
+message Wallet {
+  string id = 1;
+  string holderName = 2;
+  bool pinSet = 3;
+  repeated Account accounts = 4;
+}
+
+message ProvisionWalletRequest {
+  string userId = 1;
+  string holderName = 2;
+}
+
+message GetWalletRequest {
+  string userId = 1;
+}
+
+message SetPinRequest {
+  string userId = 1;
+  string pin = 2;
+  // Required when a PIN already exists.
+  string currentPin = 3;
+}
+
+message SetPinResponse {
+  string message = 1;
+}
+
+message ResolveAccountRequest {
+  string accountNumber = 1;
+}
+
+message ResolvedAccount {
+  string accountNumber = 1;
+  string holderName = 2;
+  string currency = 3;
+}
+
+message TransferRequest {
+  string userId = 1;
+  string toAccountNumber = 2;
+  string amount = 3;
+  string narration = 4;
+  string pin = 5;
+  string idempotencyKey = 6;
+}
+
+// One ledger line as its account holder sees it.
+message Transaction {
+  string id = 1;
+  string reference = 2;
+  string type = 3;
+  // Signed: negative is money out.
+  string amount = 4;
+  string currency = 5;
+  string balanceAfter = 6;
+  string counterpartyName = 7;
+  string narration = 8;
+  string createdAt = 9;
+}
+
+message ListTransactionsRequest {
+  string userId = 1;
+  string currency = 2;
+  string cursor = 3;
+  int32 limit = 4;
+}
+
+message ListTransactionsResponse {
+  repeated Transaction items = 1;
+  string nextCursor = 2;
+}
+
+message FundTestAccountRequest {
+  string accountNumber = 1;
+  string amount = 2;
+  string idempotencyKey = 3;
+}

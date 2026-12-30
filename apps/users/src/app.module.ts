@@ -1,17 +1,16 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { requireEnv } from 'libs/common/env';
 import { AuthModule } from './apis/users/auth.module';
-import { DatabaseModule } from '../../../libs/database/src/prisma.module';
+
+requireEnv(
+  'USERS_DATABASE_URL',
+  'USERS_GRPC_BIND',
+  'WALLETS_GRPC_URL',
+  'JWT_SECRET',
+  'INTERNAL_SERVICE_TOKEN',
+);
 
 @Module({
-  imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
-    AuthModule,
-    DatabaseModule,
-  ],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [AuthModule],
 })
 export class UsersModule {}

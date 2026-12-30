@@ -1,51 +1,86 @@
+import { status } from '@grpc/grpc-js';
+import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { WalletView } from 'libs/common/contracts';
+import { grpcCall } from 'libs/common/grpc';
+import { Public, UserId } from '../common/auth.guard';
+import { Services } from '../common/clients';
+import { isServiceError } from '../common/grpc-exception.filter';
 import {
-  Controller,
-  Post,
-  Body,
-  HttpCode,
-  HttpStatus,
-  Res,
-  Get,
-  Query,
-} from '@nestjs/common';
-import { UsersService } from './users.service';
-import { CreateUserDto, LoginUserDto } from 'libs/dtos/user.dto';
-import type { Response } from 'express';
+  EmailDto,
+  LoginDto,
+  RefreshDto,
+  RegisterDto,
+  VerificationDto,
+} from './users.dto';
+
+const strict = () => Throttle({ default: { limit: 10, ttl: 60_000 } });
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(private readonly services: Services) {}
 
+  @Public()
+  @strict()
   @Post('register')
-  @HttpCode(HttpStatus.CREATED)
-  async register(@Body() body: CreateUserDto) {
-    const user = await this.usersService.register(body);
-    return user;
+  register(@Body() body: RegisterDto) {
+    return grpcCall(this.services.users.register, body);
   }
 
-  @Post('login')
-  async login(@Body() body: LoginUserDto, @Res() res: Response) {
-    const user = await this.usersService.login(body);
-    return user;
-  }
-
+  @Public()
+  @strict()
   @Post('verification')
-  @HttpCode(HttpStatus.OK)
-  async verification(@Body('code') code: number) {
-    const user = await this.usersService.verification(code);
-    return user;
+  @HttpCode(200)
+  verification(@Body() body: VerificationDto) {
+    return grpcCall(this.services.users.verification, body);
   }
 
+  @Public()
+  @strict()
   @Post('resend-verification')
-  @HttpCode(HttpStatus.OK)
-  async resendVerification(@Body('email') email: string) {
-    const user = await this.usersService.resendVerification(email);
-    return user;
+  @HttpCode(200)
+  resendVerification(@Body() body: EmailDto) {
+    return grpcCall(this.services.users.resendVerification, body);
+  }
+
+  @Public()
+  @strict()
+  @Post('login')
+  @HttpCode(200)
+  login(@Body() body: LoginDto) {
+    return grpcCall(this.services.users.login, body);
+  }
+
+  @Public()
+  @Post('refresh')
+  @HttpCode(200)
+  refresh(@Body() body: RefreshDto) {
+    return grpcCall(this.services.users.refresh, body);
+  }
+
+  @Public()
+  @Post('logout')
+  @HttpCode(200)
+  logout(@Body() body: RefreshDto) {
+    return grpcCall(this.services.users.logout, body);
   }
 
   @Get('dashboard')
-  async dashboard(@Query('userId') userId: string) {
-    const user = await this.usersService.dashboard(userId);
-    return user;
+  async dashboard(@UserId() userId: string) {
+    const [user, wallet] = await Promise.all([
+      grpcCall(this.services.users.profile, { userId }),
+      this.walletOrNull(userId),
+    ]);
+    return { user, wallet };
+  }
+
+  /** Null for the moment between signing up and the wallet being created. */
+  private async walletOrNull(userId: string): Promise<WalletView | null> {
+    try {
+      return await grpcCall(this.services.wallets.getWallet, { userId });
+    } catch (error) {
+      if (isServiceError(error) && error.code === status.NOT_FOUND) return null;
+      throw error;
+    }
   }
 }

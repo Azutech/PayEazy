@@ -1,283 +1,171 @@
-import { Injectable, HttpStatus } from '@nestjs/common';
+import { status } from '@grpc/grpc-js';
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@wallet-bank/users-db';
 import { compare, hash } from 'bcrypt';
-import { RpcException } from '@nestjs/microservices';
-import { CreateUserDto, LoginUserDto } from 'libs/dtos/user.dto';
-import { UsersRepository } from './repository/users.repository';
 import {
-  generateSecureCode,
-  getExpiresAt,
-  validatePassword,
-} from './utils/user.utils';
-import { PrismaService } from 'libs/database/src/prisma.service';
-import { TokensRepository } from './repository/token.repository';
-import { Currency, CurrencyType } from 'libs/enums/wallet.enum';
-import moment from 'moment';
-import { Status } from 'libs/enums/user.enum';
-import { AccountRepository } from '../wallets/accounts.repository';
-import { WalletRepository } from '../wallets/wallet.repository';
+  LoginRequest,
+  RegisterRequest,
+  Session,
+  UserProfile,
+  VerificationRequest,
+} from 'libs/common/contracts';
+import { rpcError } from 'libs/common/grpc';
+import { normalizePhoneNumber } from 'libs/common/phone';
+import { PrismaService } from '../../database/prisma.service';
+import { OutboxRelay, USER_REGISTERED } from '../../outbox/outbox.relay';
+import { SessionService } from './session.service';
+import { normalizeEmail, validatePassword } from './utils/user.utils';
+import { VerificationService } from './verification.service';
+
+const BCRYPT_COST = 12;
 
 @Injectable()
 export class AuthService {
+  // Compared against when the email is unknown, so both cases take as long.
+  private readonly decoyHash = hash('no such user', BCRYPT_COST);
+
   constructor(
-    private readonly usersRepository: UsersRepository,
-    private readonly accountRepository: AccountRepository,
-    private readonly walletRepository: WalletRepository,
-    private readonly tokensRepository: TokensRepository,
     private readonly prisma: PrismaService,
+    private readonly verification: VerificationService,
+    private readonly sessions: SessionService,
+    private readonly outbox: OutboxRelay,
   ) {}
 
-  async addUser(createUserDto: CreateUserDto) {
-    const { email, phoneNumber, password } = createUserDto;
-
-    const normalizedPhone = this.normalizePhoneNumber(phoneNumber) as string;
-    const [userByEmail, userByPhone] = await Promise.all([
-      this.usersRepository.findByEmail(email),
-      this.usersRepository.findByPhoneNumber(normalizedPhone),
-    ]);
-
-    if (userByEmail && userByPhone) {
-      throw new RpcException({
-        message: 'Both email and phone number are already registered',
-        status: HttpStatus.CONFLICT,
-      });
+  async register(request: RegisterRequest): Promise<void> {
+    const phoneNumber = normalizePhoneNumber(request.phoneNumber);
+    if (!phoneNumber) {
+      throw rpcError(status.INVALID_ARGUMENT, 'Phone number is not valid');
     }
-
-    if (userByEmail) {
-      throw new RpcException({
-        message: 'Email is already in use',
-        status: HttpStatus.CONFLICT,
-      });
+    if (!validatePassword(request.password)) {
+      throw rpcError(
+        status.INVALID_ARGUMENT,
+        'Password must be 12 to 72 characters, with upper and lower case letters, a number and a symbol',
+      );
     }
-
-    if (userByPhone) {
-      throw new RpcException({
-        message: 'Phone number is already in use',
-        status: HttpStatus.CONFLICT,
-      });
-    }
-
-    if (!validatePassword(password)) {
-      throw new RpcException({
-        message:
-          'Password must be atleast 12 characters long and contain a number, a special character and an uppercase letter',
-        status: HttpStatus.BAD_REQUEST,
-      });
-    }
-
-    const hashed = await hash(password, 8);
-    const code = generateSecureCode();
-    const expiresAt = getExpiresAt();
+    const password = await hash(request.password, BCRYPT_COST);
+    const firstName = request.firstName.trim();
+    const lastName = request.lastName.trim();
 
     try {
-      const result = await this.prisma.$transaction(async (tx) => {
-        const user = await tx.user.create({
+      const user = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
           data: {
-            email,
-            password: hashed,
+            firstName,
+            lastName,
+            email: normalizeEmail(request.email),
             phoneNumber,
-            avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(email)}`,
-          },
-        });
-
-        const token = await tx.tokens.create({
-          data: {
-            userId: user.id,
-            email: user.email,
-            code: code,
-            expiresAt: expiresAt,
-          },
-        });
-
-        await tx.kycProfile.create({
-          data: {
-            userId: user.id,
+            password,
             status: 'pending',
-            level: 0,
+            kycProfile: { create: { status: 'pending' } },
           },
         });
-
-        const wallet = await tx.wallets.create({
+        await tx.outboxEvent.create({
           data: {
-            userId: user.id,
+            type: USER_REGISTERED,
+            payload: {
+              userId: created.id,
+              holderName: `${firstName} ${lastName}`,
+            },
           },
         });
-
-        const account = await tx.account.createMany({
-          data: [
-            {
-              walletId: wallet.id,
-              type: CurrencyType.FIAT, // Added missing 'type'
-              currency: Currency.NGN,
-              balance: 0,
-            },
-            {
-              walletId: wallet.id,
-              type: CurrencyType.CRYPTO, // Added missing 'type'
-              currency: Currency.ETH,
-              address: '',
-            },
-          ],
+        await tx.auditLog.create({
+          data: { action: 'user.registered', userId: created.id },
         });
-
-        return { user, token, wallet, account };
+        return created;
       });
-
-      return {
-        user: {
-          id: result.user.id,
-          email: result.user.email,
-          phoneNumber: result.user.phoneNumber,
-        },
-        token: result.token.code,
-      };
-    } catch (error: any) {
-      if (error.code === 'P2002') {
-        // Unique constraint violation (race condition)
-        const target = error.meta?.target;
-        if (target?.includes('phoneNumber')) {
-          throw new RpcException(
-            'Phone number already exists. Please try again.',
-          );
-        }
-        if (target?.includes('email')) {
-          throw new RpcException('Email already exists');
-        }
-        throw new RpcException('phoneNumber or email already exists');
+      this.outbox.wake();
+      await this.verification.sendCode(user);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw rpcError(
+          status.ALREADY_EXISTS,
+          'That email or phone number is already registered',
+        );
       }
-
       throw error;
     }
   }
 
-  async loginUser(loginUserDto: LoginUserDto) {
-    const { email, password } = loginUserDto;
-
-    const user = await this.usersRepository.findByEmail(email);
-    if (!user) {
-      throw new RpcException({
-        message: 'User not found',
-        status: HttpStatus.NOT_FOUND,
-      });
-    }
-
-    if (!user.isActive) {
-      throw new RpcException({
-        message: 'User is not active',
-        status: HttpStatus.BAD_REQUEST,
-      });
-    }
-    const isPasswordValid = await compare(password, user.password);
-    if (!isPasswordValid) {
-      throw new RpcException({
-        message: 'Invalid password',
-        status: HttpStatus.BAD_REQUEST,
-      });
-    }
-    return user;
+  /** Silent when there is nothing to send, so it cannot be used to find users. */
+  async resendVerification(email: string): Promise<void> {
+    const user = await this.findByEmail(email);
+    if (user && !user.emailVerifiedAt) await this.verification.sendCode(user);
   }
 
-  async userDashboard(userId: string) {
-    const user = await this.usersRepository.findOne(userId);
-    if (!user) {
-      throw new RpcException({
-        message: 'User not found',
-        status: HttpStatus.NOT_FOUND,
-      });
+  async verify({ email, code }: VerificationRequest): Promise<void> {
+    const user = await this.findByEmail(email);
+    // Verifying works once. It must never reactivate a deactivated account.
+    if (
+      !user ||
+      user.emailVerifiedAt ||
+      !(await this.verification.consume(user.id, code))
+    ) {
+      throw rpcError(
+        status.INVALID_ARGUMENT,
+        'That code is wrong or has expired. Request a new one.',
+      );
     }
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          emailVerifiedAt: new Date(),
+          isActive: true,
+          status: 'active',
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: { action: 'user.verified', userId: user.id },
+      }),
+    ]);
+  }
 
-    const wallet = await this.walletRepository.viewWallet(userId);
-
-    const accounts = await this.accountRepository.viewWalletAccount(
-      String(wallet?.id),
+  async login({ email, password }: LoginRequest): Promise<Session> {
+    const user = await this.findByEmail(email);
+    const matches = await compare(
+      password,
+      user?.password ?? (await this.decoyHash),
     );
+    if (!user || !matches) {
+      if (user) await this.audit('user.login_failed', user.id);
+      throw rpcError(status.UNAUTHENTICATED, 'Email or password is incorrect');
+    }
+    // Only someone who knows the password learns the account's state.
+    if (!user.emailVerifiedAt) {
+      throw rpcError(
+        status.PERMISSION_DENIED,
+        'Verify your email before signing in',
+      );
+    }
+    if (!user.isActive) {
+      throw rpcError(status.PERMISSION_DENIED, 'This account is deactivated');
+    }
+    await this.audit('user.login', user.id);
+    return this.sessions.start(user.id);
+  }
 
-    const walletsAccounts = accounts.map((account) => ({
-      id: account.id,
-      type: account.type,
-      currency: account.currency,
-      balance: account.balance,
-    }));
-
+  async profile(userId: string): Promise<UserProfile> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw rpcError(status.NOT_FOUND, 'User not found');
     return {
       id: user.id,
+      firstName: user.firstName ?? '',
+      lastName: user.lastName ?? '',
       email: user.email,
       phoneNumber: user.phoneNumber,
-      avatar: user.avatar,
-      walletId: wallet?.id,
-      walletsAccounts,
     };
   }
 
-  async resendVerification(email: string) {
-    const user = await this.usersRepository.findByEmail(email);
-    if (!user) {
-      throw new RpcException({
-        message: 'User not found',
-        status: HttpStatus.NOT_FOUND,
-      });
-    }
-    const code = generateSecureCode();
-    const expiresAt = getExpiresAt();
-    const token = await this.tokensRepository.createToken({
-      userId: user.id,
-      email: user.email,
-      code: code,
-      expiresAt: expiresAt,
+  private findByEmail(email: string) {
+    return this.prisma.user.findUnique({
+      where: { email: normalizeEmail(email) },
     });
-    return { token: token.code };
   }
 
-  async verification(code: number) {
-    const findUser = await this.tokensRepository.findTokenByCode(code);
-
-    if (!findUser) {
-      throw new RpcException({
-        message: 'Verification Code is not Found',
-        status: HttpStatus.NOT_FOUND,
-      });
-    }
-
-    if (moment().isAfter(findUser?.expiresAt)) {
-      await this.tokensRepository.deleteTokenCode(code);
-
-      throw new RpcException({
-        message: 'Code has expired, please request another.',
-        status: HttpStatus.BAD_REQUEST,
-      });
-    }
-
-    const verifyUser = await this.usersRepository.update(findUser?.userId, {
-      isActive: true,
-      status: Status.ACTIVE,
-    });
-
-    await this.tokensRepository.deleteTokenCode(code);
-
-    const { password, ...user } = verifyUser;
-
-    return {
-      message: 'User verified successfully',
-      user,
-    };
-  }
-
-  private normalizePhoneNumber(phone: string): string | null {
-    const cleaned = phone.trim().replace(/[\s\-().]/g, '');
-
-    let normalized: string;
-
-    if (cleaned.startsWith('0')) {
-      normalized = '+234' + cleaned.slice(1);
-    } else if (cleaned.startsWith('+')) {
-      normalized = cleaned;
-    } else {
-      normalized = '+234' + cleaned;
-    }
-
-    // ✅ Validate: must be + followed by digits only, and valid length
-    const isValid = /^\+\d{10,15}$/.test(normalized);
-    if (!isValid) return null;
-
-    return normalized;
+  private audit(action: string, userId: string) {
+    return this.prisma.auditLog.create({ data: { action, userId } });
   }
 }

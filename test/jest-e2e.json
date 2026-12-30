@@ -1,0 +1,22 @@
+{
+  "rootDir": "..",
+  "testRegex": "test/.*\\.e2e-spec\\.ts$",
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
+  "moduleNameMapper": {
+    "^(apps|libs)/(.*)$": "<rootDir>/$1/$2"
+  },
+  "transform": {
+    "^.+\\.ts$": "ts-jest"
+  },
+  "testEnvironment": "node",
+  "globalSetup": "<rootDir>/test/postgres.ts",
+  "globalTeardown": "<rootDir>/test/postgres-stop.ts",
+  "testTimeout": 30000,
+  "setupFiles": [
+    "<rootDir>/test/env.ts"
+  ]
+}
